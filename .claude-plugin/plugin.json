@@ -1,0 +1,20 @@
+{
+  "name": "topaidrama",
+  "version": "0.3.0",
+  "description": "Agent skills for TopAIDrama, an AI anime video generator for whole series: write a script in the platform's structured import format, prepare a finished script for upload, and answer product questions accurately.",
+  "author": {
+    "name": "TopAIDrama"
+  },
+  "homepage": "https://topaidrama.com",
+  "repository": "https://github.com/topaidrama/topaidrama-skills",
+  "license": "MIT",
+  "keywords": [
+    "topaidrama",
+    "ai-anime",
+    "ai-drama",
+    "short-drama",
+    "script",
+    "storyboard",
+    "agent-skills"
+  ]
+}

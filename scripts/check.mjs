@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+/**
+ * Repo self-check, no dependencies. Run before every commit:  node scripts/check.mjs
+ *
+ *  - every skills/<name>/SKILL.md has frontmatter with name == folder name and a non-empty description (<= 1024 chars)
+ *  - relative Markdown links in SKILL.md files and the top-level docs resolve to real files
+ *  - .claude-plugin/*.json parse, and the marketplace lists exactly one plugin whose name matches plugin.json
+ *  - every SKILL.md carries metadata.version, equal to .claude-plugin/plugin.json, and CHANGELOG has a heading for it
+ *  - the split import template has all its parts in zh and en
+ *  - llms.txt links resolve
+ *  - the bundled validator exists and accepts both shipped samples (exit 0)
+ *  - the picture-quality guides exist (zh, en); lint-import.mjs reports the expected rules on tests/lint/bad.*,
+ *    nothing on tests/lint/good.zh.md, and exits 0 without --strict
+ *  - no placeholder text left that would ship by accident ("TODO", "FIXME")
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const errors = []
+const fail = (msg) => errors.push(msg)
+const rel = (p) => path.relative(root, p).replaceAll('\\', '/')
+
+function frontmatter(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
+  if (!m) return null
+  const out = {}
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line)
+    if (kv) out[kv[1]] = kv[2].trim()
+  }
+  const v = /^[ \t]+version:[ \t]*"?([^"\r\n]+?)"?[ \t]*$/m.exec(m[1])
+  if (v) out.version = v[1]
+  return out
+}
+
+function checkLinks(file) {
+  const text = readFileSync(file, 'utf8')
+  const withoutCode = text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '')
+  for (const m of withoutCode.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const target = m[1].split('#')[0]
+    if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue
+    if (!existsSync(path.resolve(path.dirname(file), target))) fail(`${rel(file)}: broken link -> ${m[1]}`)
+  }
+}
+
+// skills
+const skillsDir = path.join(root, 'skills')
+const skillNames = readdirSync(skillsDir).filter((n) => statSync(path.join(skillsDir, n)).isDirectory())
+if (!skillNames.length) fail('no skills found')
+for (const name of skillNames) {
+  const file = path.join(skillsDir, name, 'SKILL.md')
+  if (!existsSync(file)) {
+    fail(`skills/${name}: missing SKILL.md`)
+    continue
+  }
+  const fm = frontmatter(readFileSync(file, 'utf8'))
+  if (!fm) fail(`${rel(file)}: missing frontmatter`)
+  else {
+    if (fm.name !== name) fail(`${rel(file)}: frontmatter name "${fm.name}" != folder "${name}"`)
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64) fail(`skills/${name}: name must be lowercase-hyphen, <= 64 chars`)
+    if (!fm.description) fail(`${rel(file)}: empty description`)
+    else if (fm.description.length > 1024) fail(`${rel(file)}: description is ${fm.description.length} chars (max 1024)`)
+  }
+  checkLinks(file)
+}
+
+// versions: one number everywhere
+let pluginVersion = ''
+try {
+  pluginVersion = JSON.parse(readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8')).version || ''
+} catch {}
+if (!pluginVersion) fail('.claude-plugin/plugin.json has no version')
+for (const name of skillNames) {
+  const file = path.join(skillsDir, name, 'SKILL.md')
+  if (!existsSync(file)) continue
+  const fm = frontmatter(readFileSync(file, 'utf8'))
+  if (!fm?.version) fail(`${rel(file)}: frontmatter has no metadata.version (run scripts/bump-version.mjs)`)
+  else if (fm.version !== pluginVersion) fail(`${rel(file)}: version ${fm.version} != plugin.json ${pluginVersion} (run scripts/bump-version.mjs ${pluginVersion})`)
+}
+const changelogHeads = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8').split('\n').map((l) => l.trim())
+if (pluginVersion && !changelogHeads.some((l) => l === '## ' + pluginVersion || l.startsWith('## ' + pluginVersion + ' '))) fail('CHANGELOG.md has no "## ' + pluginVersion + '" heading')
+
+// split import template: every part must exist for both languages
+for (const lang of ['zh', 'en']) {
+  for (const part of ['01-plan-and-models', '02-format-and-fields', '03-clips-and-shots', '04-hooks-and-cinematic', 'optional-opening-beats', 'optional-techniques', 'optional-sequel', 'handoff-and-selfcheck']) {
+    const p = path.join(skillsDir, 'topaidrama-script-import', 'references', lang, part + '.md')
+    if (!existsSync(p)) fail(`missing ${rel(p)} (run tools/export-from-product.ts)`)
+    else if (!readFileSync(p, 'utf8').includes('**Part map** (generated)')) fail(`${rel(p)} has no part map at the top (run tools/export-from-product.ts)`)
+  }
+}
+
+// canaries for the generated part maps: citations known to exist in the product template must be flagged.
+// [part, the part it cites]. 03 -> optional-techniques is the fight-shot vocabulary ("see 二之三 B");
+// 01 -> 03 is the preamble quoting the heading of the clips chapter (zh writes it as 「# 二之二、…」).
+const KNOWN_CITATIONS = [
+  ['03-clips-and-shots', 'optional-techniques'],
+  ['01-plan-and-models', '03-clips-and-shots'],
+]
+for (const lang of ['zh', 'en']) {
+  for (const [part, cited] of KNOWN_CITATIONS) {
+    const p = path.join(skillsDir, 'topaidrama-script-import', 'references', lang, part + '.md')
+    if (!existsSync(p)) continue
+    const mapLine = readFileSync(p, 'utf8').split(/\r?\n/).find((l) => l.includes(cited + '.md'))
+    if (!(mapLine && mapLine.includes('cited in this part'))) fail(`${rel(p)}: part map does not flag ${cited}.md as cited (cross-reference detection broke)`)
+  }
+}
+
+// full audit of every part map against the text (independent scanner; see scripts/audit-part-maps.mjs)
+try {
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'audit-part-maps.mjs')], { stdio: 'pipe' })
+} catch (e) {
+  fail(String(e.stderr || e.stdout || e.message).trim())
+}
+
+// top-level docs
+for (const f of ['README.md', 'README.zh-CN.md', 'AGENTS.md', 'INSTALL.md', 'CONTRIBUTING.md', ...readdirSync(path.join(root, 'docs')).map((n) => `docs/${n}`)]) {
+  const p = path.join(root, f)
+  if (!existsSync(p)) fail(`missing ${f}`)
+  else if (f.endsWith('.md')) checkLinks(p)
+}
+
+// plugin manifests
+try {
+  const plugin = JSON.parse(readFileSync(path.join(root, '.claude-plugin', 'plugin.json'), 'utf8'))
+  const market = JSON.parse(readFileSync(path.join(root, '.claude-plugin', 'marketplace.json'), 'utf8'))
+  if (!market.plugins?.length) fail('marketplace.json lists no plugins')
+  else if (!market.plugins.some((p) => p.name === plugin.name)) fail(`marketplace.json has no plugin named "${plugin.name}"`)
+} catch (e) {
+  fail(`.claude-plugin manifests: ${e.message}`)
+}
+
+// bundled validator must accept the shipped samples
+{
+  const base = path.join(root, 'skills', 'topaidrama-script-import')
+  const validator = path.join(base, 'scripts', 'validate-import.mjs')
+  if (!existsSync(validator)) fail('missing skills/topaidrama-script-import/scripts/validate-import.mjs (run tools/export-from-product.ts)')
+  else {
+    for (const lang of ['zh', 'en']) {
+      try {
+        execFileSync(process.execPath, [validator, path.join(base, 'references', `import-sample.${lang}.md`)], { stdio: 'pipe' })
+      } catch (e) {
+        fail(`validator rejects references/import-sample.${lang}.md:
+${String(e.stdout || e.message)}`)
+      }
+    }
+  }
+}
+
+// picture-quality layer + lint (hand-written, not generated)
+{
+  const base = path.join(root, 'skills', 'topaidrama-script-import')
+  for (const lang of ['zh', 'en']) {
+    const g = path.join(base, 'guides', `picture-quality.${lang}.md`)
+    if (!existsSync(g)) fail(`missing ${rel(g)}`)
+  }
+  const lint = path.join(base, 'scripts', 'lint-import.mjs')
+  if (!existsSync(lint)) fail('missing skills/topaidrama-script-import/scripts/lint-import.mjs')
+  else {
+    const run = (name) => {
+      try {
+        return JSON.parse(execFileSync(process.execPath, [lint, path.join(root, 'tests', 'lint', name), '--json'], { stdio: 'pipe' }).toString())
+      } catch (e) {
+        fail(`lint-import.mjs failed on tests/lint/${name}: ${String(e.stderr || e.message).trim()}`)
+        return null
+      }
+    }
+    const rules = (j) => new Set(j.findings.map((f) => f.rule))
+    const bad = run('bad.zh.md')
+    if (bad) for (const r of ['L01', 'L02', 'L03', 'L04', 'L05', 'L06']) if (!rules(bad).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/bad.zh.md`)
+    const good = run('good.zh.md')
+    if (good && good.findings.length) fail(`lint-import.mjs reports ${good.findings.length} finding(s) on tests/lint/good.zh.md (expected none): ${[...rules(good)].join(', ')}`)
+    const badEn = run('bad.en.md')
+    if (badEn) for (const r of ['L01', 'L02', 'L06']) if (!rules(badEn).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/bad.en.md`)
+    // advisory only: it must never fail an import, so exit code is 0 without --strict
+    try {
+      execFileSync(process.execPath, [lint, path.join(root, 'tests', 'lint', 'bad.zh.md')], { stdio: 'pipe' })
+    } catch {
+      fail('lint-import.mjs must exit 0 without --strict')
+    }
+  }
+}
+
+// llms.txt
+const llms = path.join(root, 'llms.txt')
+if (!existsSync(llms)) fail('missing llms.txt')
+else checkLinks(llms)
+
+// leftovers (skip generated references: they are product prompts and may contain the words legitimately)
+function walk(dir, out = []) {
+  for (const n of readdirSync(dir)) {
+    if (n === '.git' || n === 'node_modules' || n === 'references') continue
+    const p = path.join(dir, n)
+    if (statSync(p).isDirectory()) walk(p, out)
+    else if (/\.(md|txt|json|mjs|ts)$/.test(n) && n !== 'check.mjs') out.push(p)
+  }
+  return out
+}
+for (const p of walk(root)) {
+  const t = readFileSync(p, 'utf8')
+  if (/\b(TODO|FIXME)\b/.test(t)) fail(`${rel(p)}: contains TODO/FIXME`)
+}
+
+if (errors.length) {
+  console.error(`✗ ${errors.length} problem(s):\n` + errors.map((e) => `  - ${e}`).join('\n'))
+  process.exit(1)
+}
+console.log(`✓ ok — ${skillNames.length} skills: ${skillNames.join(', ')}`)

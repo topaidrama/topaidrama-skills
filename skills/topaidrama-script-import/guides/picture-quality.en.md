@@ -1,0 +1,51 @@
+# Picture-quality layer (hand-written; sits on top of the product's import template)
+
+> This is not part of the product template; this skill pack adds it. **Where it conflicts with `references/en/`, the template and the validator win on format** (field names, references, durations, vocabulary). This layer only adds to what the template leaves open or merely suggests. Example: the template says to aim for a shot Visual of 140 characters or fewer, "the shorter the better"; that is a writing tip, and the importer only warns above 240. Rule 3 below aims for roughly 140 to 220 characters on purpose.
+>
+> Why it exists: the same script was produced with this skill and with a director-style skill, and the latter's footage was clearly better. The gap is not the number of fields, it is **how much useful information goes into the free-text cells (scene description, visual)**. The importer silently ignores unknown fields (light, blocking, prohibitions), so everything has to be said inside the cells it reads.
+
+## 1. Know what the platform does with your text
+
+From the product source as read on 2026-12-07; re-check if the product changes:
+
+| You write | The platform uses it for |
+| --- | --- |
+| Scene `Description` (and `English description`, Chinese files) | The **scene reference image** prompt. The English description wins when present. Numbers (colour temperature, sizes) are not cleaned and mean little to an image model. **Not sent to the video prompt.** |
+| Scene `Summary` | The "keep…" line in the video prompt: leading clauses of the summary, at most 28 characters in total, and only if the scene already has a reference image. **The only text channel from a scene into the video.** |
+| Shot `Visual` | Goes into the video prompt **verbatim**, never truncated (the limit is a warning only). |
+| Clip to clip | One clip = one video task. **Clips are independent; there is no first/last-frame hand-off.** |
+
+## 2. Scenes: state the light once
+
+- In `Description`, after the furnishings, add a **key-light** sentence: where it comes from, hard or soft, what colour the shadows take, "no flat lighting". "Warm lamplight" alone gives flat lighting.
+- Give 3 to 5 **placement anchors** (door at the right rear, screen at the left rear, low table in the middle) so shots have something to refer to.
+- Write the key-light sentence in the **English description** too, if the file has one: the image is drawn from it.
+- Skip "3200K" and "eight centimetres"; write "warm gold", "a hand's width high".
+- Start `Summary` with a short lighting phrase ("warm gold key light from the right rear, wet stones carrying a bright streak"), then the usual note on what the scene is for.
+- If one place looks very different by day and by night, make two scene entries (name carries the time of day) so each has one lighting set-up. Each extra scene uses a reference-image slot, so watch the limit.
+
+## 3. Visual: layered, with room to breathe
+
+Aim for roughly 140 to 220 characters (the lint flags anything under 100). One sentence, three layers: **subject + one complete action**; **one background anchor + one environmental action** (both must really exist in that scene); **light as a change only** (where it falls, what it leaves: "warm light on the back of her hand", "half the face sinking into shadow"). Do not restate the key light or colour temperature in every shot: repeating it makes the model relight shot by shot.
+
+- Close-ups and inserts are short by nature; they show one detail and need no padding.
+- The template's other rules still apply: only what is visible, no psychology, no camera terms, names exactly as defined, listener off screen, lines copied verbatim.
+- **Do not leak another scene into a clip**: if the clip is set on the street, the shoe must not step onto the hall's tiles. A new scene starts a new clip.
+
+## 4. Camera: choose on purpose
+
+The template says "no camera written means static", and scripts often end up 85% static. For every non-close-up shot, choose a move once: push in (pressure, information), pull out (reveal, isolate), follow (travel), slide (look along something), pan (a glance), handheld (panic, tension). A "slow" / "fast" prefix is allowed. Close-ups are always static. Keep static shots to 70% of the file or less, but only with a reason; no reason, stay static.
+
+## 5. Between clips
+
+Clips are generated independently, so **the first shot of every clip must say for itself who stands where, what they hold, whether they are wet**; do not rely on the previous clip. For adjacent clips in one scene, match the position and prop state at the previous clip's last shot. **Do not write "freeze frame" on a last shot to give the platform a tail frame**: nothing uses it and the clip just ends stiffly.
+
+## 6. Before you hand over
+
+Run the validator first (`validate-import.mjs`, must pass), then the picture-quality advice:
+
+```bash
+node scripts/lint-import.mjs <file>
+```
+
+It only advises and never blocks an import: thin visuals, moving close-ups, too many static shots, identical shot lengths, another scene's objects inside a clip, scenes without a key light. **It does not check dialogue density, and you should not rewrite the drama to silence it.**

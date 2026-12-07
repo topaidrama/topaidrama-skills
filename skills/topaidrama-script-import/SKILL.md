@@ -1,0 +1,99 @@
+---
+name: topaidrama-script-import
+description: Write a complete AI drama script (project info, characters, locations, props, episodes, clips and shot-by-shot storyboard) in the exact structured format that TopAIDrama's "Import script" page parses, so it imports without spending diamonds and goes straight to images and video. Use when the user wants to turn a story idea or an existing story into a TopAIDrama import file, or mentions TopAIDrama script import, structured import, TopAIDrama 导入剧本, 剧本+分镜导入, 结构化导入, 一步到分镜. Do not use for general script writing that is not meant for TopAIDrama's importer.
+metadata:
+  version: "0.3.0"
+---
+
+# TopAIDrama script import (script + storyboard in one file)
+
+TopAIDrama is an AI anime video generator for whole series (https://topaidrama.com). Its **Import script** page parses one structured Markdown/text file and builds the project directly: characters, locations, props, episodes, and — in this "B" version — the **clips and shots** too. The platform does no further storyboard splitting; it generates images and video from the shots you wrote. Importing a script this way costs no diamonds.
+
+The parser is strict about structure (headings, field names, references, shot timing) and tolerant only about field-name aliases. **A file that breaks the format is sent back with line numbers**, so follow the spec exactly.
+
+## The spec, read in stages
+
+The authoritative spec is the product's own import prompt, shipped verbatim but **split on its own top-level headings** into files, so you read each part when you reach the step that needs it instead of loading all of it up front. Nothing is reworded or dropped (the export asserts that). Use the folder for the language you will write in: `references/zh/` or `references/en/`.
+
+| Read it… | File (in `references/<lang>/`) | Holds | Size (zh / en characters) |
+| --- | --- | --- | --- |
+| Step 1, before asking anything | `01-plan-and-models.md` | What to confirm with the user; the video-model table (clip length, native audio, reference-image limit) | 3.9k / 8.5k |
+| Step 2, before writing the assets | `02-format-and-fields.md` | Output format (headings, field names) and the field and writing rules | 6.1k / 16.4k |
+| Step 3, before the first episode | `03-clips-and-shots.md`, `04-hooks-and-cinematic.md` | Clip and shot rules and vocabulary; hooks, pacing, cinematic language | 9.1k / 28.1k |
+| Only if it applies | `optional-opening-beats.md` | Episode-1 four beats for time-travel / rebirth / system / isekai stories | 2.2k / 6.4k |
+| | `optional-techniques.md` | Comedy storyboard and war / martial-arts techniques. **Also required before writing any fight shot**: the clip-and-shot rules cite it (fight-shot vocabulary) | 3.5k / 11.4k |
+| | `optional-sequel.md` | Only when the user attached a previous-season pack | 1.2k / 3.3k |
+| Only when the user asks for self-check rounds, or the validator reports something you cannot resolve | `handoff-and-selfcheck.md` | Delivery rules and the full self-check list | 4.5k / 13.6k |
+
+Required reading for a normal job is the first four rows: about **19k characters in Chinese, 53k in English**, and no more than about 10k / 25k of that before the first asset is written. The three `optional-` files are read only when their condition holds, not "just in case". **Every part starts with a generated part map** saying which chapters it holds, which part holds each other chapter, and which of those this part cites. **A citation overrides "optional"**: when a rule you are following says "see 二之三 B" (or any chapter in another part), open that part and read the cited chapter before applying the rule, even if you had decided the story did not need it. In practice: any fight scene means reading `optional-techniques.md`; an episode 1 of a time-travel / rebirth / system story means `optional-opening-beats.md`.
+
+**Picture-quality layer (hand-written, not part of the product template).** Before the first episode, also read `guides/picture-quality.zh.md` or `guides/picture-quality.en.md` (about 2k characters in Chinese). It says which text the platform really uses for the scene image and the video, and how to spend the free-text cells (scene description, shot visual) and the camera field so the footage is better: key light written once per scene and in both languages, a layered 35 to 55 character shot visual, deliberate camera moves, self-contained clip openings. **On format (field names, references, durations, vocabulary) the template and the validator win; the guide only adds where the template leaves room.**
+
+Other files:
+
+- A complete sample that parses with zero errors → `references/import-sample.zh.md` / `references/import-sample.en.md` (it shows the **format** only: its shot lengths are nearly uniform, its shot text is short, most shots are static and its scenes state no key light, so `lint-import.mjs` rightly flags it; for pacing and picture quality follow the template's pacing rules and `guides/`, not the sample). Read it only if the format is still unclear after step 2.
+- Parser defaults → [references/import-limits.json](references/import-limits.json) (see "Output" for how to read it).
+
+
+The template is written as a prompt for a chat model, so it talks to "me" and describes a question-and-answer round. You are an agent with a file system, so adapt only the **interaction**, never the **format rules**:
+
+| The template says | You do |
+| --- | --- |
+| Ask about story / episode length / seasons / episode count, then image model and video model, **in one message** | Ask the user once, in one message, for whatever they have not already stated. Never invent these. If they say "you decide", decide and state your choice in the file's project info. |
+| Deliver the script in the reply, in batches over 8 episodes | Write the script to a file on disk (see "Output") and append batches to it. The final file must be complete. |
+| Offer a self-check after delivery | Run the structural self-check yourself before handing over (see "Before you hand it over"). |
+
+Everything else in the template (field names, heading levels, clip and shot rules, the controlled shot vocabulary, hook and pacing rules, content limits) applies unchanged.
+
+## Workflow
+
+1. **Collect the plan.** (Read `01-plan-and-models.md` first.) Four facts about the story (story, per-episode length, one season or several, episodes per season) plus the **video model** the user will generate with (the template's table lists MiniMax H3, Seedance 2.5, Seedance 2.0 and Seedance 2.0 Fast; clip duration, native audio and reference-image limits come from the chosen model's row in that table) and whether the image model prefers English prompts (decides the optional English lines). Ask once; skip anything already answered.
+2. **Write the assets first.** (Read `02-format-and-fields.md` first.) English template: `## Project`, `## Characters`, `## Scenes`, `## Props`, `## Skills`; Chinese template: 项目信息 / 角色 / 场景 / 道具 / 招式. Then `## Episodes` (剧集) after all assets. Names must be consistent everywhere; a name used in an episode but not defined above is a reference error.
+3. **Write the episodes in batches of 3–4.** (Read `03-clips-and-shots.md` and `04-hooks-and-cinematic.md` before the first batch, `guides/picture-quality.<lang>.md`, and any `optional-` file whose condition applies.) Per episode: full body text first, then the `#### Clip N` blocks with timed shots. Do not repeat assets and do not restate earlier episodes. Keep clip granularity identical across batches (same clip length range, same shot cap, same fields).
+4. **Validate, self-check, then hand over** (below).
+5. **Tell the user the next step**: open TopAIDrama → create a project → **Import script** → upload or paste the file. The page reports any problem with line numbers.
+
+## Output
+
+- Save as `<title>.topaidrama-import.md` in the user's working directory (UTF-8). One file, whole season.
+- The file contains only the script. No preface, no summary, no code fences around it, no `#` lines inside episode body text.
+- `references/import-limits.json` holds the **parser's defaults**, not the final rules. Where it conflicts with the template's video-model table, the table wins: the parser's 15-second clip ceiling is a conservative default, the real ceiling is the chosen model's row (Seedance 2.5 allows up to 30 s, so do not cut it down to 15), `clipReferenceLimit: 0` means "not checked here" (the model's reference-image limit still applies), and the native-audio flag follows the model. Other limits in it that do apply: a shot's visual line at most 60 characters, an episode body at most 15,000 characters (the template recommends 600–1,500 and the importer warns outside roughly 200–6,000), at most 200 characters (roles) and 500 episodes per import. If the story needs more, split it into seasons and say so.
+
+## Before you hand it over
+
+**First, run the validator.** It is the product's own import parser, bundled into one file with no dependencies (needs Node.js 18+), so a pass means the importer's format check passes:
+
+```bash
+node scripts/validate-import.mjs <file>          # path relative to this skill's folder
+node scripts/validate-import.mjs <file> --json   # machine-readable
+```
+
+- Exit code 1 = errors the importer would reject, each with a line number and how to fix it. Fix them all and re-run until it exits 0.
+- Read the warnings: the importer accepts the file but they usually point at real mistakes (an ignored line, an unknown field).
+- "Advisory" lines (for example every shot in an episode being the same length) are not enforced by the importer; act on them as taste.
+- Fill in the **video model** line in the project info (`Video model:` / `视频模型：`). The validator takes the clip-length and reference-image limits from the model declared there; with no declaration it falls back to the conservative 15-second default and does not check reference images.
+- No Node.js? Say so, and do the manual checks below instead.
+
+**Then run the picture-quality advice.** It is separate from the validator and never blocks an import (exit code 0 unless `--strict`); it reads what decides how the footage will look:
+
+```bash
+node scripts/lint-import.mjs <file>          # add --lang en|zh for the message language, --json for machine-readable
+```
+
+It reports: shot visuals that are too thin to carry a background and light (L01), moving close-ups (L02), too many static shots per clip and per file (L03), identical shot lengths in a clip (L04), another scene's name or floor material inside a clip (L05), scenes whose description gives no key light, or whose English description lacks it (L06). Fix the ▲ items that are real; ignore one only when you can say why. It deliberately does not judge dialogue density or the number of close-ups, so do not rewrite the story to silence it.
+
+The validator does not judge story, taste or dialogue sourcing beyond what the parser checks. Then run round 1 of the template's self-check yourself for what remains (the checks that make the importer reject the file):
+
+- every name in an episode, clip or skill `User` field exists in the matching section, character for character; optional fields with no content are omitted, never written as "none";
+- only the field names the template lists; every character has an appearance, every scene/prop/skill a description; episode numbers run 1..N without gaps or repeats; every episode has a body;
+- each clip has exactly one scene that matches the Scenes section; shots are numbered from 1; the first shot starts at 0 s and each shot starts where the previous ended; the clip's total length is within the chosen model's single-task limit; characters + location + props in a clip stay within the reference-image limit;
+- every shot's line appears verbatim in the episode body; at most one speaker and one line per shot; each shot lasts at least `max(4, ceil(chars / 4))` seconds for Chinese lines (see the template for English);
+- shot size, angle and camera movement use only words from the template's vocabulary.
+
+Later self-check rounds (consistency, taste) are for when the user asks for them.
+
+## Don't
+
+- Don't write a different structure "because it reads better". The parser is not an LLM.
+- Don't pad with hand-held props, expressions or backgrounds inside a character's appearance line (see template rule on appearance).
+- Don't promise anything about pricing, model availability or product features beyond what the template states. For current prices and models send the user to https://topaidrama.com/models.

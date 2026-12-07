@@ -1,0 +1,11 @@
+{
+  "name": "topaidrama",
+  "owner": { "name": "TopAIDrama" },
+  "plugins": [
+    {
+      "name": "topaidrama",
+      "source": "./",
+      "description": "TopAIDrama agent skills: structured script import, upload-script prep, and a product guide."
+    }
+  ]
+}

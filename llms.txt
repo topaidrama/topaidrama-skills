@@ -1,0 +1,26 @@
+# TopAIDrama Skills
+
+> Agent skills for TopAIDrama, an AI anime video generator for whole series (story idea → script → storyboard → images → video → final cut). Teach an LLM agent to write scripts in TopAIDrama's import format, prepare a finished script for upload, and answer product questions accurately.
+
+TopAIDrama (https://topaidrama.com) is a platform for creators making anime series and short dramas. This repository is the agent-facing companion: skills (`SKILL.md` folders), install instructions, product facts and the SEO / GEO notes. The product's own LLM index is at https://topaidrama.com/llms.txt.
+
+## Skills
+
+- [topaidrama-script-import](skills/topaidrama-script-import/SKILL.md): Write a story as one structured file (project info, characters, scenes, props, episodes, clips, shots) that the Import script page parses; importing costs no diamonds.
+- [topaidrama-source-script-prep](skills/topaidrama-source-script-prep/SKILL.md): Prepare a finished script for Upload script: episode headings, length, file format; never edits the story.
+- [topaidrama-guide](skills/topaidrama-guide/SKILL.md): Verified product knowledge for answering what TopAIDrama is and how it works.
+
+## Install
+
+- [INSTALL.md](INSTALL.md): Claude Code plugin, installer script, manual copy.
+- [AGENTS.md](AGENTS.md): Steps an agent follows when a user says "install the TopAIDrama skills".
+
+## Product facts
+
+- [docs/about.md](docs/about.md): What TopAIDrama is, the five-step pipeline, canonical wording, boundaries of what can be claimed.
+
+## Optional
+
+- [docs/geo.md](docs/geo.md): How AI search and answer engines should find and cite TopAIDrama; maintainer checklist.
+- [docs/seo.md](docs/seo.md): Keywords per language, repository metadata, maintainer checklist.
+- [README.zh-CN.md](README.zh-CN.md): 简体中文说明
