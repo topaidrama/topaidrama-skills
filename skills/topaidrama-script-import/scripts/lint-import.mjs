@@ -12,9 +12,15 @@
  * rules, marked ■, which are deterministic enough to gate a hand-over) is given, so by default it can
  * never block an import. No dependencies, Node.js 18+.
  *
- * Deliberately NOT checked: dialogue density, how many close-ups a clip "should" have, shot-length caps. Those rules
- * force rewrites of the story (or contradict the template's 4 / 6 / 8 s shot tiers). The importer already reports
- * verbatim-line and reference-image problems, so they are not repeated here.
+ * Deliberately NOT checked: dialogue density and shot-length caps. Those rules force rewrites of the story (or
+ * contradict the template's 4 / 6 / 8 s shot tiers), and the importer already reports verbatim-line and
+ * reference-image problems, so they are not repeated here.
+ *
+ * L10–L13 (added 0.4.1) are all INFO, never gate, and only speak once the file is big enough to have a share:
+ *   L10 whole-file close-up share (a per-clip quota would push writers to convert narrative shots), L11 how much of
+ *   the file is eye level (angle is the one lever a writer usually leaves unspent), L12 a speaking shot with no body
+ *   or face to perform with, L13 a clip that continues the previous clip's scene without re-stating blocking in its
+ *   first shot (clips are independent, so the model re-blocks and people jump between clips).
  */
 import { readFileSync } from 'node:fs'
 
@@ -23,6 +29,15 @@ import { keptClauses, parseImport } from './lib/import-structure.mjs'
 const CLOSEUPS = new Set(['特写', '大特写', 'close-up', 'extreme close-up', 'close up', 'extreme close up'])
 const STATIC = new Set(['固定', 'static', 'fixed', 'locked', 'locked-off'])
 const stripSpeed = (s) => s.trim().replace(/^(慢|快)/, '').replace(/^(slow|fast)\s+/i, '').replace(/固定微震$/, '固定')
+
+// L10 / L11 / L12 / L13 look at things the other rules never touch: how much of the film is close, how much of it is
+// eye level, whether a speaking shot has anything visible to perform with, and whether a clip that shares a scene with
+// the previous one re-states where people stand (clips are independent, there is no tail-frame hand-off).
+const FLAT_ANGLE = /平视|eye.?level/i
+const BODY_ZH = /眼|目光|视线|睫毛|眉|脸|嘴角|唇|下颌|喉|颈|肩|背|手|指|腕|膝|脚|呼吸|额|太阳穴|鼻/
+const BODY_EN = /eye|gaze|glance|brow|lip|jaw|throat|neck|shoulder|back|hand|finger|wrist|knee|foot|feet|breath|forehead|nose|face/i
+const PLACE_ZH = /左|右|前|后|门内|门口|居中|中央|墙边|窗前|背对|面向|画外/
+const PLACE_EN = /left|right|front|behind|inside|doorway|centred|centered|corner|facing|turns away|off.?screen/i
 
 // A scene description that states where the key light comes from. Plain "warm light" does not count.
 const KEY_LIGHT_ZH = /主光|唯一光源|光源|逆光|侧光|顶光|斜照|斜切|斜射|补光|暗部|硬光|柔光|不用平光/
@@ -103,6 +118,22 @@ const T = {
     zh: (name) => `场景「${name}」的「英文描述」里没有主光交代，而出图时优先取英文描述（中文描述只是兜底）。把主光那句也写进英文描述。`,
     en: (name) => `Scene "${name}" has an English description without a key-light statement. When one exists the scene image is drawn from it, not from the primary-language text; put the key-light sentence there too.`,
   },
+  closeupShare: {
+    zh: (p, a, b) => `全片 ${b} 个镜头里只有 ${a} 个是特写（${p}%）：短剧通常用 25%–40% 的特写去打情绪点与信息点，太少会让观众一直离人物很远。这是提醒，不是硬要求——别为了凑数把叙事镜改成特写，只在本来该给情绪的地方考虑切近。`,
+    en: (p, a, b) => `Only ${a} of ${b} shots are close-ups (${p}%): short drama usually spends 25–40% on close-ups for emotion and information beats, and going far below that keeps the audience at a distance. Advice only: do not turn narrative shots into close-ups just to raise the number.`,
+  },
+  flatAngle: {
+    zh: (p, a, b) => `全片 ${b} 个镜头里 ${a} 个是「平视」（${p}%）：角度是唯一还没花钱的维度，同一句台词换个角度意思就变了——仰拍给压迫、俯拍给弱势、斜角给不安、地平视角给孤立、顶视给空间关系。平视是默认值，不该是唯一值。`,
+    en: (p, a, b) => `${a} of ${b} shots use eye level (${p}%): angle is the cheapest lever left — low angle for pressure, high angle for weakness, dutch for unease, ground level for isolation, top-down for geometry. Eye level is the default, not the only value.`,
+  },
+  dialogueNoBody: {
+    zh: (list) => `分镜 ${list.join('、')} 有台词，但画面里没有任何身体或表情的落点（眼、目光、手、指、下颌、喉结、肩、呼吸）：画面会原样写进视频提示词，写不出可见的表演，模型只能让人物站着念词。加一处就够，例如「喉结滚了一下才开口」「指节在桌沿收紧」。`,
+    en: (list) => `Shot ${list.join(', ')}: dialogue, but the visual gives no body or face to perform with (eyes, gaze, hands, fingers, jaw, throat, shoulders, breath). The visual goes into the video prompt verbatim, so without a physical cue the model just has the character stand and recite. Add one cue, e.g. "his throat moves before he speaks".`,
+  },
+  clipOpeningNoPlace: {
+    zh: (ep, n, sc) => `第${ep}集片段${n}与上一片段同为「${sc}」，但首镜画面里没有站位（没有「左/右/前/后/门内/居中/背对」这类方位词）：片段是各自独立的视频任务，没有尾帧接力，首镜不写站位模型就自己重排位置，两段接起来人物会跳位。首镜补一句「谁在哪侧、朝向谁」即可。`,
+    en: (ep, n, sc) => `Episode ${ep} clip ${n} shares scene "${sc}" with the previous clip, but its first shot names no position (no left/right/behind/in front/inside/centred/facing). Clips are independent video tasks with no tail-frame hand-off, so without a position the model re-blocks the scene and the character jumps between clips. One clause in the first shot is enough.`,
+  },
 }
 const RULE = {
   thin: ['L01', '画面过薄', 'thin visual'],
@@ -117,6 +148,10 @@ const RULE = {
   noKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   enNoKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   staticWhole: ['L03', '固定镜过多', 'too many static shots'],
+  closeupShare: ['L10', '特写偏少', 'few close-ups'],
+  flatAngle: ['L11', '角度单调', 'flat angles'],
+  dialogueNoBody: ['L12', '台词镜缺表演', 'dialogue shot with no visible performance'],
+  clipOpeningNoPlace: ['L13', '片段首镜缺站位', 'clip opening without blocking'],
 }
 
 // ---------------------------------------------------------------- rules
@@ -140,7 +175,13 @@ const sceneText = (name) => ((scenes.get(name)?.desc || '') + ' ' + (scenes.get(
 let shotTotal = 0
 let staticTotal = 0
 let visualSum = 0
+let closeupTotal = 0
+let angleTotal = 0
+let flatTotal = 0
+let prevClip = null
 const camCount = {}
+const BODY = fileLang === 'zh' ? BODY_ZH : BODY_EN
+const PLACE = fileLang === 'zh' ? PLACE_ZH : PLACE_EN
 for (const c of clips) {
   const here = c.scene
   let staticInClip = 0
@@ -148,8 +189,18 @@ for (const c of clips) {
   let run = 0
   let runReported = false
   const thinShots = []
+  const noBody = []
+  // A clip that continues the previous clip's scene has to re-state blocking in its first shot: no tail-frame hand-off.
+  if (prevClip && prevClip.ep === c.ep && here && prevClip.scene === here) {
+    const f = c.shots[0]
+    if (f && f.visual && !PLACE.test(f.visual)) add('clipOpeningNoPlace', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
+  }
+  prevClip = c
   for (const s of c.shots) {
     shotTotal++
+    if (CLOSEUPS.has(s.size)) closeupTotal++
+    if (s.angle) { angleTotal++; if (FLAT_ANGLE.test(s.angle)) flatTotal++ }
+    if (s.text && s.visual && !BODY.test(s.visual)) noBody.push(s.n)
     const cam = stripSpeed(s.cam || '') || (fileLang === 'zh' ? '固定' : 'static')
     const isStatic = STATIC.has(cam)
     if (isStatic) { staticInClip++; staticTotal++ }
@@ -178,6 +229,7 @@ for (const c of clips) {
   }
   const unnamed = c.props.filter((name) => !c.shots.some((x) => x.visual.includes(name)))
   if (unnamed.length) add('propUnnamed', 'WARN', c.line, whereClip(c), unnamed)
+  if (noBody.length) add('dialogueNoBody', 'INFO', c.line, whereClip(c), noBody)
   if (thinShots.length) add('thin', 'WARN', thinShots[0].line, whereClip(c), thinShots, THIN_MIN)
   if (c.shots.length >= 3) {
     const p = Math.round((staticInClip / c.shots.length) * 100)
@@ -205,6 +257,15 @@ for (const [map, kind] of [[scenes, msgLang === 'zh' ? '场景' : 'scene'], [pro
 if (shotTotal >= 6) {
   const p = Math.round((staticTotal / shotTotal) * 100)
   if (p > 70) add('staticWhole', 'WARN', 0, msgLang === 'zh' ? '全文' : 'whole file', p, staticTotal, shotTotal)
+}
+// L10 / L11: whole-file balance. Only meaningful once there are enough shots to talk about a share.
+if (shotTotal >= 10) {
+  const cp = Math.round((closeupTotal / shotTotal) * 100)
+  if (cp < 20) add('closeupShare', 'INFO', 0, msgLang === 'zh' ? '全文' : 'whole file', cp, closeupTotal, shotTotal)
+}
+if (angleTotal >= 8) {
+  const ap = Math.round((flatTotal / angleTotal) * 100)
+  if (ap > 65) add('flatAngle', 'INFO', 0, msgLang === 'zh' ? '全文' : 'whole file', ap, flatTotal, angleTotal)
 }
 for (const name of usedScenes) {
   const sc = scenes.get(name)

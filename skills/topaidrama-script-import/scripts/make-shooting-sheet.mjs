@@ -13,7 +13,10 @@
  *   - the clip's opening and closing shot, and what the previous clip of the same scene ended on (clips are generated
  *     independently, there is no tail-frame hand-off, so the opening has to be self-contained and consistent);
  *   - camera sequence, dialogue count, duration.
- * What it cannot know it leaves as blanks for the author: blocking, camera side, prohibitions.
+ *   - blocking / camera side / prohibitions, drafted from the file: the positions the clip's first shot actually names,
+ *     the scene description's own "positions" clause as the fixed anchor, and a default prohibition block. A blank
+ *     "（待填）" is left only where the file gives nothing (typically a first shot with no position, which the lint's L13
+ *     flags first) — so --check still catches a clip nobody looked at.
  *
  * The reference-image order and the "keep…" lines are an ESTIMATE of what the platform's video-prompt compiler does
  * (it also looks at images that actually exist); the clip page in the product is authoritative.
@@ -133,6 +136,11 @@ const T = zh
       blocking: '站位（谁在画面哪侧、朝向、间距）',
       side: '机位侧 / 固定可见锚',
       ban: '禁项（画面、音频）',
+      blockingDraft: (places, absent) => `首镜画面写到的方位：${places}${absent.length ? `；出场角色里首镜未点到：${absent.join('、')}` : ''}（据首镜推定，朝向与间距请确认）`,
+      blockingNone: (names) => `（${'待填'}）首镜没有方位词——先给首镜补「谁在哪侧、面朝谁」，这一栏才有依据${names.length ? `（出场：${names.join('、')}）` : ''}`,
+      sideAnchor: (a) => `${a}（取自场景描述的「方位」，同片段内不跨轴）`,
+      sideDefault: '沿首镜轴线，本片段内不跨轴（默认）',
+      banDefault: '画面：禁字幕、禁水印、禁现代物件、禁多余人物；音频：禁 BGM、禁罐头音效（默认，按项目改）',
       shot: (n) => `分镜${n}`,
     }
   : {
@@ -160,6 +168,11 @@ const T = zh
       blocking: 'Blocking (who is on which side, facing, spacing)',
       side: 'Camera side / fixed visible anchor',
       ban: 'Prohibitions (picture, audio)',
+      blockingDraft: (places, absent) => `Positions named in the first shot: ${places}${absent.length ? `; declared but not placed there: ${absent.join(', ')}` : ''} (read off the first shot; confirm facing and spacing)`,
+      blockingNone: (names) => `(${'to fill'}) the first shot names no position — give it "who is on which side, facing whom" first, then this line has something to stand on${names.length ? ` (in the clip: ${names.join(', ')})` : ''}`,
+      sideAnchor: (a) => `${a} (taken from the scene description's positions; stay on one axis within the clip)`,
+      sideDefault: 'Along the first shot\'s axis, no crossing within the clip (default)',
+      banDefault: 'Picture: no subtitles, no watermark, no modern objects, no extras; audio: no BGM, no canned sound effects (default, adjust per project)',
       shot: (n) => `shot ${n}`,
     }
 
@@ -222,10 +235,18 @@ for (const clip of S.clips) {
   const who = [...new Set(clip.shots.filter((s) => s.text).map((s) => s.speaker))]
   out.push(`- ${T.lines(clip.shots.filter((s) => s.text).length, who, sec)}`)
 
-  // 5. what only the author knows
-  out.push(`- **${T.blocking}**：（${T.fill}）`)
-  out.push(`- **${T.side}**：（${T.fill}）`)
-  out.push(`- **${T.ban}**：（${T.fill}）`)
+  // 5. blocking / camera side / prohibitions: derive what the file already implies, leave a blank only when it does not
+  const PLACE = zh
+    ? /(?:画面)?(?:左后|右后|左前|右前|左侧|右侧|画左|画右|左|右|前|后|居中|中央|门内|门口|墙边|窗前|背对|面向)/g
+    : /(left|right|behind|in front|inside|doorway|centred|centered|corner|facing|turns away)/gi
+  const hits = [...new Set((first?.visual || '').match(PLACE) || [])]
+  const present = charactersOf(clip)
+  const inFirst = present.filter((n) => (first?.visual || '').includes(n))
+  const absent = present.filter((n) => !inFirst.includes(n))
+  out.push(`- **${T.blocking}**：${hits.length ? T.blockingDraft(hits.join('、'), absent) : T.blockingNone(present)}`)
+  const anchor = (sc?.desc.match(zh ? /方位[：:]\s*([^。]*)/ : /(?:positions?|layout)\s*[:：]\s*([^.]*)/i) || [])[1]
+  out.push(`- **${T.side}**：${anchor ? T.sideAnchor(anchor.trim()) : T.sideDefault}`)
+  out.push(`- **${T.ban}**：${T.banDefault}`)
   prev = clip
 }
 out.push('')

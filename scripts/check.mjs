@@ -179,6 +179,9 @@ ${String(e.stdout || e.message)}`)
     if (good && good.findings.length) fail(`lint-import.mjs reports ${good.findings.length} finding(s) on tests/lint/good.zh.md (expected none): ${[...rules(good)].join(', ')}`)
     const badEn = run('bad.en.md')
     if (badEn) for (const r of ['L01', 'L02', 'L06']) if (!rules(badEn).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/bad.en.md`)
+    // L10–L13: whole-file balance, performance cues and clip-opening blocking
+    const monoLint = run('monotone.zh.md')
+    if (monoLint) for (const r of ['L10', 'L11', 'L12', 'L13']) if (!rules(monoLint).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/monotone.zh.md`)
     // shooting sheet: derived blocks must be present and correct on the fixtures
     {
       const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')
@@ -193,7 +196,11 @@ ${String(e.stdout || e.message)}`)
           }
         }
         const g = gen('good.zh.md')
-        for (const needle of ['参考图（预估，3/7）', '| 1 | 角色 | 阿渡 |', '| 3 | 场景 | 渡口 |', '场景光影基准**：', '主光是岸上风灯', '（待填）', '本集第一个片段']) if (!g.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/good.zh.md lacks: ${needle}`)
+        for (const needle of ['参考图（预估，3/7）', '| 1 | 角色 | 阿渡 |', '| 3 | 场景 | 渡口 |', '场景光影基准**：', '主光是岸上风灯', '本集第一个片段', '首镜画面写到的方位', '沿首镜轴线', '禁字幕、禁水印']) if (!g.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/good.zh.md lacks: ${needle}`)
+        // the derived blocking line must be a draft, not a claim: absent characters are named
+        if (!/站位（谁在画面哪侧、朝向、间距）\*\*：首镜画面写到的方位/.test(g)) fail('make-shooting-sheet.mjs no longer drafts the blocking line from the first shot')
+        const mono = gen('monotone.zh.md')
+        for (const needle of ['（待填）', '禁字幕、禁水印']) if (!mono.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/monotone.zh.md lacks: ${needle}`)
         const b = gen('bad.zh.md')
         if (!b.includes('声明了道具却没在画面里点名')) fail('make-shooting-sheet.mjs does not warn about the unnamed prop on tests/lint/bad.zh.md')
         if (!b.includes('场景光影基准**：（场景描述里没有主光说明')) fail('make-shooting-sheet.mjs does not flag the missing key light on tests/lint/bad.zh.md')
@@ -215,11 +222,12 @@ ${String(e.stdout || e.message)}`)
       const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')
       const tmp = mkdtempSync(path.join(tmpdir(), 'tpd-sheet-'))
       try {
-        const out = path.join(tmp, 'good-拍摄单.md')
-        execFileSync(process.execPath, [sheet, path.join(root, 'tests', 'lint', 'good.zh.md'), '--out', out], { stdio: 'pipe' })
+        const out = path.join(tmp, 'mono-拍摄单.md')
+        execFileSync(process.execPath, [sheet, path.join(root, 'tests', 'lint', 'monotone.zh.md'), '--out', out], { stdio: 'pipe' })
         const status = (args) => { try { execFileSync(process.execPath, [sheet, ...args], { stdio: 'pipe' }); return 0 } catch (e) { return e.status ?? 1 } }
-        if (status(['--check', out]) !== 1) fail('make-shooting-sheet.mjs --check must exit 1 on a sheet with blanks')
-        if (status([path.join(root, 'tests', 'lint', 'good.zh.md'), '--out', out]) !== 2) fail('make-shooting-sheet.mjs must refuse to overwrite an existing sheet without --force')
+        // monotone.zh.md's second clip opens without a position: the sheet must leave exactly that one blank
+        if (status(['--check', out]) !== 1) fail('make-shooting-sheet.mjs --check must exit 1 on a sheet with a blank')
+        if (status([path.join(root, 'tests', 'lint', 'monotone.zh.md'), '--out', out]) !== 2) fail('make-shooting-sheet.mjs must refuse to overwrite an existing sheet without --force')
         writeFileSync(out, readFileSync(out, 'utf8').replaceAll('（待填）', '已填'))
         if (status(['--check', out]) !== 0) fail('make-shooting-sheet.mjs --check must exit 0 on a filled sheet')
       } finally {
@@ -260,3 +268,4 @@ if (errors.length) {
   process.exit(1)
 }
 console.log(`✓ ok — ${skillNames.length} skills: ${skillNames.join(', ')}`)
+
