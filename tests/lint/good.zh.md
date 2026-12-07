@@ -26,7 +26,7 @@
 ### 渡口
 描述：青石板铺成的老渡口，木栈桥伸进江里，岸边系着一条乌篷船，岸上立一盏风灯，江面起着薄雾。夜雨里唯一的主光是岸上风灯，从右后方照来，硬光，石板映出一道窄亮带，暗部偏冷青，不用平光。
 英文描述：An old ferry landing paved with flagstones, a wooden jetty reaching into the river, a canopy boat moored at the bank, a wind lantern on a pole, thin mist on the water. On a rainy night the only key light is the wind lantern from the right rear, hard-edged, a narrow bright streak on the wet stones, shadows tinted cold teal, no flat lighting.
-简介：右后风灯硬光，石板映出亮带。第 1 集主场景。
+简介：右后风灯硬光，石板映出亮带，木栈桥湿亮，乌篷船泊岸，薄雾浮江面。第 1 集主场景。
 
 ## 剧集
 ### 第1集：等人

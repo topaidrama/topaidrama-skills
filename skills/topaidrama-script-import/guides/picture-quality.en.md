@@ -21,7 +21,7 @@ From the product source as read on 2026-12-07; re-check if the product changes:
 - Give 3 to 5 **placement anchors** (door at the right rear, screen at the left rear, low table in the middle) so shots have something to refer to.
 - Write the key-light sentence in the **English description** too, if the file has one: the image is drawn from it.
 - Skip "3200K" and "eight centimetres"; write "warm gold", "a hand's width high".
-- Start `Summary` with a short lighting phrase ("warm gold key light from the right rear, wet stones carrying a bright streak"), then the usual note on what the scene is for. **Do not open it with story bookkeeping** ("Episode 1 opening", "where the back door is"): the leading clauses become the video prompt's "keep…" line verbatim (checked by compiling both versions locally: the original scene summary produced "keep where the back door is, episode 1 opening", with no visual content).
+- Start `Summary` with a short lighting phrase ("warm gold key light from the right rear, wet stones carrying a bright streak"), then the usual note on what the scene is for. **Spend the first 28 characters on looks only, no story bookkeeping** ("Episode 1 opening", "where the back door is"): the leading clauses become the video prompt's "keep…" line verbatim. Checked by compiling locally, two ways to fail: the original summary was bookkeeping throughout; a rewrite put light first but used only a dozen characters on it, and the remaining budget let "episode 1 opening" slip in. Either fill the 28 characters with looks (light plus two or three physical traits) or leave the use note until after them, or out.
 - **The same goes for a prop's `Summary`**: its opening also becomes "keep…". The original gave "the Gu family's old thing, carried for ten years"; open with looks instead ("blackened seven-string zither, scorched notch at the tail, fine cracks") and put the story use after. Characters do not have this problem: theirs comes from the opening of `Appearance`.
 - If one place looks very different by day and by night, make two scene entries (name carries the time of day) so each has one lighting set-up. Each extra scene uses a reference-image slot, so watch the limit.
 
@@ -36,7 +36,7 @@ Aim for roughly 140 to 220 characters (the lint flags anything under 100). One s
 
 ## 4. Camera: choose on purpose
 
-The template says "no camera written means static", and scripts often end up 85% static. For every non-close-up shot, choose a move once: push in (pressure, information), pull out (reveal, isolate), follow (travel), slide (look along something), pan (a glance), handheld (panic, tension). A "slow" / "fast" prefix is accepted by the importer but is stripped when the video prompt is compiled (checked locally: slow push → push), so put the pace into the action in `Visual` instead. Close-ups are always static. Keep static shots to 70% of the file or less, but only with a reason; no reason, stay static.
+The template says "no camera written means static", and scripts often end up 85% static. For every non-close-up shot, choose a move once: push in (pressure, information), pull out (reveal, isolate), follow (travel), slide (look along something), pan (a glance), handheld (panic, tension). A "slow" / "fast" prefix is accepted by the importer but is stripped when the video prompt is compiled (checked locally: slow push → push), so put the pace into the action in `Visual` instead. Close-ups are always static. Keep static shots to 70% of the file or less, **and keep any single move under about 30%, never three of the same in a row**. Checked on an agent-written file: told "not everything static", it turned nearly every dialogue shot into a push (25 of 55 shots), trading one monotony for another. Dialogue shots can simply stay static; move only for a clear reason (closing in, revealing). No reason, stay static.
 
 ## 5. Between clips
 
@@ -50,4 +50,4 @@ Run the validator first (`validate-import.mjs`, must pass), then the picture-qua
 node scripts/lint-import.mjs <file>
 ```
 
-It only advises and never blocks an import: thin visuals, moving close-ups, too many static shots, identical shot lengths, another scene's objects inside a clip, scenes without a key light, props declared but never named. **It does not check dialogue density, and you should not rewrite the drama to silence it.**
+It only advises and never blocks an import: thin visuals, moving close-ups, too many static shots, monotonous camera (one move too often, or three in a row), identical shot lengths, another scene's objects inside a clip, scenes without a key light, scene and prop summaries that open with story notes, props declared but never named. **It does not check dialogue density, and you should not rewrite the drama to silence it.**

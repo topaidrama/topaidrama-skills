@@ -76,6 +76,7 @@ const msgLang = opt('--lang') === 'en' || opt('--lang') === 'zh' ? opt('--lang')
 
 // ---------------------------------------------------------------- parse (line based, only what the rules need)
 const scenes = new Map() // name -> { line, desc, descEn, summary }
+const propsMap = new Map() // same shape; only Summary is used
 const clips = [] // { ep, n, line, scene, shots: [] }
 let section = ''
 let curScene = null
@@ -94,10 +95,10 @@ lines.forEach((raw, idx) => {
     curScene = curClip = curShot = null
     return
   }
-  if (section === 'scenes') {
+  if (section === 'scenes' || section === 'props') {
     if ((m = /^###\s+(.+)$/.exec(l))) {
       curScene = { name: m[1].trim(), line: ln, desc: '', descEn: '', summary: '' }
-      scenes.set(curScene.name, curScene)
+      ;(section === 'scenes' ? scenes : propsMap).set(curScene.name, curScene)
       return
     }
     if (curScene && (m = V.sep.exec(l))) {
@@ -125,7 +126,7 @@ lines.forEach((raw, idx) => {
     const [, k, v] = m
     if (!curShot) {
       if (k === V.f.scene) curClip.scene = v.trim()
-      else if (k === V.f.props) curClip.props = v.split(/[、,，]s*/).map((x) => x.trim()).filter(Boolean)
+      else if (k === V.f.props) curClip.props = v.split(/[、,，]\s*/).map((x) => x.trim()).filter(Boolean)
       return
     }
     if (k === V.f.size) curShot.size = v.trim().toLowerCase()
@@ -170,6 +171,14 @@ const T = {
     zh: (names) => `片段声明了道具「${names.join('、')}」，但没有一个分镜的画面里用原名点到它：平台只给画面里点了名的道具附参考图，声明了不写，视频里就没有这件道具的参考（常见情形：只写了「拨弦」「琴弦」，没写「焦尾琴」）。要它出镜，就在相关分镜的画面里写出它的原名；不需要它出镜，就从声明里去掉。`,
     en: (names) => `The clip declares the prop "${names.join(', ')}" but no shot's visual names it by its defined name. The platform attaches a prop's reference image only when a visual names it, so the video gets no reference for it (typical: the visual says "plucks the string" but never "the burnt-tail zither"). Name it in the shots where it appears, or drop it from the declaration.`,
   },
+  summaryBookkeeping: {
+    zh: (kind, name, kept) => `${kind}「${name}」的简介开头会原样进视频提示词的「保留…」（实际取到：${kept}），但里面有剧情备注（第几集、「…的地方」「…所在」之类），没有视觉信息。28 字内全部写外观或光影特征，剧情用途放到 28 字之后，或不写。`,
+    en: (kind, name, kept) => `The summary of ${kind} "${name}" opens the video prompt's "keep…" line verbatim (what gets taken: ${kept}), but that part contains story bookkeeping (episode numbers, "where X happens"), not looks. Spend the first 28 characters on looks or light; put the story use after them, or omit it.`,
+  },
+  cameraMonotone: {
+    zh: (what, a, b) => what === 'file' ? `运镜「${a}」占了全文 ${b}% 的镜头：把「一律固定」换成「一律推」只是换了一种单调。每种运镜都该有动机（推=逼近、拉=揭示、跟随=位移、横移=沿物体看、摇=视线转移），同一种运镜别超过三成。` : `这一片段连续 ${b} 个镜头都是「${a}」：连续同一种运镜容易让节奏机械，中间换成固定或另一种有动机的运镜。`,
+    en: (what, a, b) => what === 'file' ? `Camera move "${a}" is ${b}% of all shots: swapping "always static" for "always push" is just another monotony. Every move needs a reason (push = closing in, pull = reveal, follow = travel, slide = look along, pan = a glance); keep any one move under about 30%.` : `${b} shots in a row in this clip use "${a}": repeating one move mechanically flattens the rhythm; break it with a static shot or a different motivated move.`,
+  },
   noKeyLight: {
     zh: (name) => `场景「${name}」的描述里没有交代主光：光从哪个方向来、什么质感、暗部偏什么色。场景图和视频的光线完全靠它，只写"昏黄灯光"模型会打平光。建议加一句，例如：主光是右后方门缝漏出的暖灯，硬光，地面映出一道亮带，暗部偏冷青，不用平光。`,
     en: (name) => `Scene "${name}" does not say where the key light comes from, how hard it is, or what colour the shadows take. The scene image and the video lean on it entirely; "warm light" alone gives flat lighting. Add a sentence, e.g. "The key light is warm lamplight leaking hard-edged from a door crack at the right rear, a bright streak on the floor, shadows tinted cold teal, no flat lighting."`,
@@ -187,6 +196,8 @@ const RULE = {
   bleedScene: ['L05', '场景串味', 'scene bleed'],
   bleedMaterial: ['L05', '场景串味', 'scene bleed'],
   propUnnamed: ['L07', '道具未点名', 'prop never named'],
+  summaryBookkeeping: ['L08', '简介开头是剧情备注', 'summary opens with story notes'],
+  cameraMonotone: ['L09', '运镜单调', 'monotonous camera'],
   noKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   enNoKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   staticWhole: ['L03', '固定镜过多', 'too many static shots'],
@@ -214,6 +225,9 @@ const camCount = {}
 for (const c of clips) {
   const here = c.scene
   let staticInClip = 0
+  let prevCam = ''
+  let run = 0
+  let runReported = false
   const thinShots = []
   for (const s of c.shots) {
     shotTotal++
@@ -221,6 +235,10 @@ for (const c of clips) {
     const isStatic = STATIC.has(cam)
     if (isStatic) { staticInClip++; staticTotal++ }
     camCount[cam] = (camCount[cam] || 0) + 1
+    if (!isStatic && cam === prevCam) run++
+    else { run = isStatic ? 0 : 1; runReported = false }
+    prevCam = cam
+    if (run >= 3 && !runReported) { add('cameraMonotone', 'WARN', s.visualLine, whereShot(c, s), 'clip', cam, run); runReported = true }
     const n = chars(s.visual)
     visualSum += n
     if (s.visual && n < (CLOSEUPS.has(s.size) ? THIN_MIN_CLOSEUP : THIN_MIN)) thinShots.push({ n: s.n, chars: n, line: s.visualLine })
@@ -247,6 +265,32 @@ for (const c of clips) {
     if (p > 70) add('staticHeavy', 'WARN', c.line, whereClip(c), p, staticInClip, c.shots.length)
     const durs = c.shots.map((s) => s.end - s.start)
     if (durs.every((d) => d === durs[0])) add('uniform', 'INFO', c.line, whereClip(c), durs[0])
+  }
+}
+if (shotTotal >= 8) {
+  for (const [cam, n] of Object.entries(camCount)) {
+    if (STATIC.has(cam)) continue
+    const pct = Math.round((n / shotTotal) * 100)
+    if (pct > 35) add('cameraMonotone', 'WARN', 0, msgLang === 'zh' ? '全文' : 'whole file', 'file', cam, pct)
+  }
+}
+// the platform keeps the leading clauses of a scene / prop summary, at most 28 characters in total, as the video's "keep…" line
+const keptClauses = (summary) => {
+  const out = []
+  let total = 0
+  for (const c of summary.replace(/\s+/g, '').split(/[，,。；;、]/u).filter(Boolean)) {
+    if (total + [...c].length > 28) break
+    out.push(c)
+    total += [...c].length
+  }
+  return out
+}
+const BOOKKEEPING = /第\s*\d+\s*[集季章]|的地方|所在|开场|主戏|first appears|where \w+ happens|episode \d+/i
+for (const [map, kind] of [[scenes, msgLang === 'zh' ? '场景' : 'scene'], [propsMap, msgLang === 'zh' ? '道具' : 'prop']]) {
+  for (const [name, item] of map) {
+    if (map === scenes && !usedScenes.has(name)) continue
+    const kept = keptClauses(item.summary || '')
+    if (kept.length && BOOKKEEPING.test(kept.join('、'))) add('summaryBookkeeping', 'WARN', item.line, `${kind}「${name}」`, kind, name, kept.join('、'))
   }
 }
 if (shotTotal >= 6) {

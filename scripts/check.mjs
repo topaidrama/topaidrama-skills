@@ -169,7 +169,7 @@ ${String(e.stdout || e.message)}`)
     }
     const rules = (j) => new Set(j.findings.map((f) => f.rule))
     const bad = run('bad.zh.md')
-    if (bad) for (const r of ['L01', 'L02', 'L03', 'L04', 'L05', 'L06', 'L07']) if (!rules(bad).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/bad.zh.md`)
+    if (bad) for (const r of ['L01', 'L02', 'L03', 'L04', 'L05', 'L06', 'L07', 'L08', 'L09']) if (!rules(bad).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/bad.zh.md`)
     const good = run('good.zh.md')
     if (good && good.findings.length) fail(`lint-import.mjs reports ${good.findings.length} finding(s) on tests/lint/good.zh.md (expected none): ${[...rules(good)].join(', ')}`)
     const badEn = run('bad.en.md')
