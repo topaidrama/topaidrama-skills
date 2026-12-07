@@ -28,6 +28,8 @@ The script cannot know these, so they are marked "(to fill)":
 - **Camera side / fixed visible anchor**: which side of the axis the camera sits on, and one or two objects always in view (the bell above the lintel, the threshold stone), as coordinates for continuing and regenerating.
 - **Prohibitions**: what must not appear in this clip's picture or sound (subtitles, watermarks, modern elements, stray background music). Only what is relevant to this clip, not a generic list.
 
+**No blanks at hand-over:** run `node scripts/make-shooting-sheet.mjs --check <sheet>`; it exits 1 while any "(to fill)" remains, and you hand the sheet over only at exit 0 (unless the user asked for a skeleton to fill themselves, and then say so plainly). Regenerating never overwrites an existing sheet without `--force`, so what is filled is not lost.
+
 Afterwards check the blocking against the `Visual` lines and against the neighbouring clips of the same scene. On a contradiction the import file wins; edit the sheet.
 
 ## Deliberately not provided

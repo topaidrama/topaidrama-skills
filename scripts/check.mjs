@@ -10,12 +10,14 @@
  *  - llms.txt links resolve
  *  - the bundled validator exists and accepts both shipped samples (exit 0)
  *  - make-shooting-sheet.mjs derives the expected blocks on the lint fixtures;
+ *  - --gate fails only on the must-fix rules; make-shooting-sheet.mjs --check fails while blanks remain and refuses to overwrite;
  *  - the picture-quality guides exist (zh, en); lint-import.mjs reports the expected rules on tests/lint/bad.*,
  *    nothing on tests/lint/good.zh.md, and exits 0 without --strict
  *  - no placeholder text left that would ship by accident ("TODO", "FIXME")
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -199,6 +201,29 @@ ${String(e.stdout || e.message)}`)
         if (!b.includes('本片段换了场景')) fail('make-shooting-sheet.mjs lost the scene-change note')
         const e = gen('bad.en.md')
         if (!e.includes('Reference images (estimate')) fail('make-shooting-sheet.mjs English output lacks the reference block on tests/lint/bad.en.md')
+      }
+    }
+    // gate: --gate fails only on the must-fix rules; default stays advisory
+    {
+      const run = (name, extra) => { try { execFileSync(process.execPath, [lint, path.join(root, 'tests', 'lint', name), ...extra], { stdio: 'pipe' }); return 0 } catch (e) { return e.status ?? 1 } }
+      if (run('bad.zh.md', ['--gate']) !== 1) fail('lint-import.mjs --gate must exit 1 on tests/lint/bad.zh.md (must-fix items present)')
+      if (run('good.zh.md', ['--gate']) !== 0) fail('lint-import.mjs --gate must exit 0 on tests/lint/good.zh.md')
+      if (bad && !bad.findings.some((f) => f.gate && f.rule === 'L02') ) fail('lint-import.mjs no longer marks L02 as a gate rule')
+    }
+    // sheet --check and overwrite protection
+    {
+      const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')
+      const tmp = mkdtempSync(path.join(tmpdir(), 'tpd-sheet-'))
+      try {
+        const out = path.join(tmp, 'good-拍摄单.md')
+        execFileSync(process.execPath, [sheet, path.join(root, 'tests', 'lint', 'good.zh.md'), '--out', out], { stdio: 'pipe' })
+        const status = (args) => { try { execFileSync(process.execPath, [sheet, ...args], { stdio: 'pipe' }); return 0 } catch (e) { return e.status ?? 1 } }
+        if (status(['--check', out]) !== 1) fail('make-shooting-sheet.mjs --check must exit 1 on a sheet with blanks')
+        if (status([path.join(root, 'tests', 'lint', 'good.zh.md'), '--out', out]) !== 2) fail('make-shooting-sheet.mjs must refuse to overwrite an existing sheet without --force')
+        writeFileSync(out, readFileSync(out, 'utf8').replaceAll('（待填）', '已填'))
+        if (status(['--check', out]) !== 0) fail('make-shooting-sheet.mjs --check must exit 0 on a filled sheet')
+      } finally {
+        rmSync(tmp, { recursive: true, force: true })
       }
     }
     // advisory only: it must never fail an import, so exit code is 0 without --strict

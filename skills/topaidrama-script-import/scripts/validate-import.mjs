@@ -5305,7 +5305,7 @@ function fill(template, values) {
 }
 function main(argv) {
   if (argv.includes("--version")) {
-    console.log(`topaidrama-skills ${"0.4.0"} \xB7 import format from TopAIDrama src/lib/script-import @ ${"505c73ff"} \xB7 built ${"2026-12-07"}`);
+    console.log(`topaidrama-skills ${"0.5.0"} \xB7 import format from TopAIDrama src/lib/script-import @ ${"505c73ff"} \xB7 built ${"2026-12-07"}`);
     return 0;
   }
   const langIdx = argv.indexOf("--lang");

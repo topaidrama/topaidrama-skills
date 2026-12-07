@@ -2,7 +2,7 @@
 name: topaidrama-script-import
 description: Write a complete AI drama script (project info, characters, locations, props, episodes, clips and shot-by-shot storyboard) in the exact structured format that TopAIDrama's "Import script" page parses, so it imports without spending diamonds and goes straight to images and video. Use when the user wants to turn a story idea or an existing story into a TopAIDrama import file, or mentions TopAIDrama script import, structured import, TopAIDrama 导入剧本, 剧本+分镜导入, 结构化导入, 一步到分镜. Do not use for general script writing that is not meant for TopAIDrama's importer.
 metadata:
-  version: "0.4.0"
+  version: "0.5.0"
 ---
 
 # TopAIDrama script import (script + storyboard in one file)
@@ -77,10 +77,10 @@ node scripts/validate-import.mjs <file> --json   # machine-readable
 **Then run the picture-quality advice.** It is separate from the validator and never blocks an import (exit code 0 unless `--strict`); it reads what decides how the footage will look:
 
 ```bash
-node scripts/lint-import.mjs <file>          # add --lang en|zh for the message language, --json for machine-readable
+node scripts/lint-import.mjs <file> --gate   # add --lang en|zh for the message language, --json for machine-readable
 ```
 
-It reports: shot visuals that are too thin to carry a background and light (L01), moving close-ups (L02), too many static shots per clip and per file (L03), identical shot lengths in a clip (L04), another scene's name or floor material inside a clip (L05), scenes whose description gives no key light, or whose English description lacks it (L06), scene and prop summaries whose first 28 characters are story notes instead of looks (L08, they become the video's "keep…" line), one camera move used too often or three times in a row (L09), a declared prop that no shot names so it gets no reference image (L07). Fix the ▲ items that are real; ignore one only when you can say why. It deliberately does not judge dialogue density or the number of close-ups, so do not rewrite the story to silence it.
+It reports: shot visuals that are too thin to carry a background and light (L01), moving close-ups (L02), too many static shots per clip and per file (L03), identical shot lengths in a clip (L04), another scene's name or floor material inside a clip (L05), scenes whose description gives no key light, or whose English description lacks it (L06), scene and prop summaries whose first 28 characters are story notes instead of looks (L08, they become the video's "keep…" line), one camera move used too often or three times in a row (L09), a declared prop that no shot names so it gets no reference image (L07). **Hand-over rule:** the ■ items (a close-up that moves, a prop declared but never named) are must-fix: with `--gate` the exit code is 1 while any remain, and you do not hand the file over until it exits 0. Fix the ▲ items that are real; ignore one only when you can say why, and say it: end your hand-over message with one line, "lint: N advisory left: <reasons>", or "lint: nothing left". It deliberately does not judge dialogue density or the number of close-ups, so do not rewrite the story to silence it.
 
 The validator does not judge story, taste or dialogue sourcing beyond what the parser checks. Then run round 1 of the template's self-check yourself for what remains (the checks that make the importer reject the file):
 
@@ -100,7 +100,7 @@ Only when the user asks for a "shooting sheet" / "director pack" (or after handi
 node scripts/make-shooting-sheet.mjs <file>     # writes <title>-shooting-sheet.md (zh: <剧名>-拍摄单.md) next to the import file
 ```
 
-The script derives the scene key light, the reference images each clip will probably get (with what is dropped or never named), and each clip's opening and closing shot; you fill in blocking, camera side and prohibitions per clip. The sheet is never imported. Image-prompt books and image-number wiring tables are deliberately not offered: the platform generates and attaches reference images by name.
+The script derives the scene key light, the reference images each clip will probably get (with what is dropped or never named), and each clip's opening and closing shot; you fill in blocking, camera side and prohibitions per clip. **Do not hand the sheet over with blanks:** run `node scripts/make-shooting-sheet.mjs --check <sheet>`; it exits 1 while any "(to fill)" remains, and you hand it over only at exit 0 (or after telling the user plainly that it is a skeleton they asked to fill themselves). Regenerating never overwrites an existing sheet unless `--force`, so filled blanks are not lost. The sheet is never imported. Image-prompt books and image-number wiring tables are deliberately not offered: the platform generates and attaches reference images by name.
 
 ## Don't
 

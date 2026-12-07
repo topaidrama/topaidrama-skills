@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (2026-12-07)
+
+- **The quality layer now has a gate, not only advice.** The review of 0.4.0 said it plainly: advice the agent may ignore is not a process. `scripts/lint-import.mjs <file> --gate` exits 1 while any ■ must-fix item remains: **L02** (a close-up that moves) and **L07** (a prop declared but never named in a shot, so it gets no reference image). Only these two gate, on purpose: both are deterministic and have exactly one fix. The heuristic rules (thin visual, static ratio, camera monotony, scene bleed, key light, summary opening) stay ▲ advice, because gating them would push the agent to rewrite the drama to silence a counter. `SKILL.md` now requires `--gate` to exit 0 before hand-over, and one closing line in the hand-over message ("lint: N advisory left: reasons" or "lint: nothing left"). `--strict` (any warning fails) is still there for CI.
+- **Shooting sheet: no blanks at hand-over.** `make-shooting-sheet.mjs --check <sheet>` exits 1 and lists, per clip, how many "(to fill)" cells are left (exit 2 if the file is not a sheet); `SKILL.md` tells the agent to hand a sheet over only at exit 0, unless the user asked for a skeleton to fill in themselves. Regenerating now refuses to overwrite an existing sheet (exit 2) unless `--force`, so filled cells are not lost by a second run.
+- `check.mjs` asserts: `--gate` exits 1 on the bad zh fixture and 0 on the good one; `--check` exits 1 on a fresh sheet and 0 on a filled copy; overwrite is refused. Still no claim that this proves better footage: the three rewrite tests measure text, not generated video.
+
 ## 0.4.0 (2026-12-07)
 
 - **Third rewrite test: corrected guide only, no lint, no sheet script.** Static shots 42% (control 63%), push 26% of shots (with lint-assisted run before the fix: 45%), no three-in-a-row, 10 distinct camera moves (control 7), lint notes 5 (control 27): L09 was guided away by the guide alone. L08 only improved (light first now, but three of four scene summaries still carried a trailing story note that the leftover budget admitted), so the guide now says to leave the story use out of scene and prop summaries altogether.

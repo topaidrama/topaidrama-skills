@@ -2,7 +2,8 @@
 /**
  * Build a shooting sheet ("拍摄单") skeleton from a TopAIDrama import file.
  *
- *   node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--lang zh|en] [--ref-limit N]
+ *   node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--force] [--lang zh|en] [--ref-limit N]
+ *   node make-shooting-sheet.mjs --check <sheet-file>      # exit 1 while any "(to fill)" blank remains
  *
  * The sheet is a SECOND file for people (and for an agent that fills the blanks). It is never imported. Everything the
  * script can derive is derived, so it cannot drift from the import file:
@@ -19,7 +20,7 @@
  *
  * No dependencies, Node.js 18+.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { keptClauses, parseImport } from './lib/import-structure.mjs'
 
 const argv = process.argv.slice(2)
@@ -28,7 +29,8 @@ const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : un
 if (flag('--version')) { console.log('make-shooting-sheet 1'); process.exit(0) }
 const file = argv.find((a, i) => !a.startsWith('--') && !['--out', '--lang', '--ref-limit'].includes(argv[i - 1]))
 if (!file) {
-  console.error('Usage: node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--lang zh|en] [--ref-limit N]')
+  console.error('Usage: node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--force] [--lang zh|en] [--ref-limit N]')
+  console.error('       node make-shooting-sheet.mjs --check <sheet-file>')
   process.exit(2)
 }
 let text
@@ -38,6 +40,26 @@ try {
   console.error(`cannot read ${file}: ${e.message}`)
   process.exit(2)
 }
+
+// --check <sheet>: the hand-over gate for a shooting sheet. Exit 1 while any clip still has a "(to fill)" blank.
+if (flag('--check')) {
+  const BLANK = /[（(](待填|to fill)[）)]/g
+  const blocks = text.split(/\n(?=## )/).slice(1)
+  const open = blocks.map((b) => ({ head: (b.split('\n')[0] || '').replace(/^##\s*/, ''), n: (b.match(BLANK) || []).length })).filter((x) => x.n > 0)
+  const cn = /[一-鿿]/.test(text)
+  if (!blocks.length) {
+    console.error(cn ? '这不像一份拍摄单（没有「## 第N集 片段N」小节）。' : 'This does not look like a shooting sheet (no "## Episode N Clip N" sections).')
+    process.exit(2)
+  }
+  if (open.length) {
+    console.log(cn ? `拍摄单还有 ${open.reduce((a, x) => a + x.n, 0)} 处「（待填）」，分布在 ${open.length}/${blocks.length} 个片段：` : `The sheet still has ${open.reduce((a, x) => a + x.n, 0)} blank(s) in ${open.length}/${blocks.length} clips:`)
+    open.forEach((x) => console.log(`  - ${x.head}：${x.n}`))
+    process.exit(1)
+  }
+  console.log(cn ? `拍摄单已填完（${blocks.length} 个片段）。` : `The sheet is complete (${blocks.length} clips).`)
+  process.exit(0)
+}
+
 const S = parseImport(text)
 const lang = opt('--lang') === 'en' || opt('--lang') === 'zh' ? opt('--lang') : S.fileLang
 const zh = lang === 'zh'
@@ -213,6 +235,11 @@ if (flag('--stdout')) {
   process.stdout.write(body)
 } else {
   const target = opt('--out') || (/\.topaidrama-import\.md$/i.test(file) ? file.replace(/\.topaidrama-import\.md$/i, zh ? '-拍摄单.md' : '-shooting-sheet.md') : file.replace(/\.md$/i, '') + (zh ? '-拍摄单.md' : '-shooting-sheet.md'))
+  // A regenerated sheet would wipe the blanks someone has already filled in: never overwrite silently.
+  if (existsSync(target) && !flag('--force')) {
+    console.error(zh ? `${target} 已存在，重新生成会覆盖已填的内容。用 --out 另存，或确认要覆盖时加 --force。` : `${target} already exists; regenerating would overwrite what has been filled in. Use --out to write elsewhere, or --force to overwrite.`)
+    process.exit(2)
+  }
   writeFileSync(target, body, 'utf8')
   console.log(`${zh ? '已生成' : 'Wrote'} ${target} (${S.clips.length} ${zh ? '个片段' : 'clips'}, ${zh ? '参考图上限' : 'reference limit'} ${refLimit})`)
 }

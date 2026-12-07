@@ -2,13 +2,14 @@
 /**
  * Picture-quality lint for a TopAIDrama import file (the B version: script + clips + shots).
  *
- *   node lint-import.mjs <file|-> [--lang en|zh] [--json] [--strict] [--version]
+ *   node lint-import.mjs <file|-> [--lang en|zh] [--json] [--strict] [--gate] [--version]
  *
  * This is NOT the importer's parser (that is validate-import.mjs, run it first). The importer only decides whether a
  * file is accepted. This script looks at what decides how the footage looks: thin shot text, every shot "static",
  * a close-up that moves, a clip whose shot text mentions another scene's floor, a scene description with no key light.
  *
- * Everything here is advice. Exit code is 0 unless --strict is given (then 1 when any WARN is reported), so it can
+ * Everything here is advice. Exit code is 0 unless --strict (1 on any WARN) or --gate (1 only on the few must-fix
+ * rules, marked ■, which are deterministic enough to gate a hand-over) is given, so by default it can
  * never block an import. No dependencies, Node.js 18+.
  *
  * Deliberately NOT checked: dialogue density, how many close-ups a clip "should" have, shot-length caps. Those rules
@@ -38,7 +39,7 @@ const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : un
 if (flag('--version')) { console.log('lint-import 1'); process.exit(0) }
 const file = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--lang')
 if (!file) {
-  console.error('Usage: node lint-import.mjs <file|-> [--lang en|zh] [--json] [--strict] | --version')
+  console.error('Usage: node lint-import.mjs <file|-> [--lang en|zh] [--json] [--strict] [--gate] | --version')
   process.exit(2)
 }
 let text
@@ -120,8 +121,11 @@ const RULE = {
 
 // ---------------------------------------------------------------- rules
 const findings = []
+// Rules that are deterministic enough to gate a hand-over: a close-up that moves, and a prop declared but never named
+// (the platform then attaches no reference image). The others are heuristics; one false positive must never block a file.
+const GATE_RULES = new Set(['L02', 'L07'])
 const add = (key, level, line, where, ...args) =>
-  findings.push({ rule: RULE[key][0], title: RULE[key][msgLang === 'zh' ? 1 : 2], level, line, where, message: T[key][msgLang](...args) })
+  findings.push({ rule: RULE[key][0], title: RULE[key][msgLang === 'zh' ? 1 : 2], level, gate: GATE_RULES.has(RULE[key][0]), line, where, message: T[key][msgLang](...args) })
 
 const THIN_MIN = fileLang === 'zh' ? 30 : 100
 const THIN_MIN_CLOSEUP = fileLang === 'zh' ? 20 : 70 // insert / detail shots are short on purpose
@@ -213,6 +217,7 @@ for (const name of usedScenes) {
 
 findings.sort((a, b) => a.line - b.line)
 const warn = findings.filter((f) => f.level === 'WARN').length
+const gateCount = findings.filter((f) => f.gate).length
 const stats = {
   clips: clips.length,
   shots: shotTotal,
@@ -229,10 +234,11 @@ if (flag('--json')) {
   console.log(zh ? `TopAIDrama 画面质量建议（不影响导入，只供参考）: ${file}` : `TopAIDrama picture-quality advice (never blocks an import): ${file}`)
   if (!clips.length) console.log(zh ? '没有读到任何片段（这是 B 版导入文件吗？）。' : 'No clips found (is this a B-version import file?).')
   for (const f of findings) {
-    console.log(`\n${f.level === 'WARN' ? '▲' : '·'} [${f.rule} ${f.title}] ${f.where}${f.line ? (zh ? `（第 ${f.line} 行）` : ` (line ${f.line})`) : ''}\n  ${f.message}`)
+    console.log(`\n${f.gate ? '■' : f.level === 'WARN' ? '▲' : '·'} [${f.rule} ${f.title}] ${f.where}${f.line ? (zh ? `（第 ${f.line} 行）` : ` (line ${f.line})`) : ''}\n  ${f.message}`)
   }
   const cams = Object.entries(camCount).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}×${v}`).join(' ')
   console.log(`\n${zh ? '统计' : 'Stats'}: ${stats.clips} ${zh ? '片段' : 'clips'} · ${stats.shots} ${zh ? '镜头' : 'shots'} · ${zh ? '画面平均' : 'avg visual'} ${stats.avgVisualChars} ${zh ? '字' : 'chars'} · ${zh ? '运镜' : 'camera'} ${cams || '-'}`)
-  console.log(findings.length ? (zh ? `共 ${findings.length} 条建议（${warn} 条 ▲）。` : `${findings.length} note(s) (${warn} marked ▲).`) : zh ? '没有建议。' : 'Nothing to report.')
+  console.log(findings.length ? (zh ? `共 ${findings.length} 条建议（${warn} 条 ▲/■）。` : `${findings.length} note(s) (${warn} marked ▲/■).`) : zh ? '没有建议。' : 'Nothing to report.')
+  if (gateCount) console.log(zh ? `■ 必过项 ${gateCount} 条：交付前必须改掉（用 --gate 检查时，有必过项退出码为 1）。` : `■ ${gateCount} must-fix item(s): fix before hand-over (with --gate the exit code is 1 while any remain).`)
 }
-process.exit(flag('--strict') && warn ? 1 : 0)
+process.exit((flag('--strict') && warn) || (flag('--gate') && gateCount) ? 1 : 0)

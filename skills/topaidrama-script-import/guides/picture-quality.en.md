@@ -47,7 +47,7 @@ Clips are generated independently, so **the first shot of every clip must say fo
 Run the validator first (`validate-import.mjs`, must pass), then the picture-quality advice:
 
 ```bash
-node scripts/lint-import.mjs <file>
+node scripts/lint-import.mjs <file> --gate
 ```
 
-It only advises and never blocks an import: thin visuals, moving close-ups, too many static shots, monotonous camera (one move too often, or three in a row), identical shot lengths, another scene's objects inside a clip, scenes without a key light, scene and prop summaries that open with story notes, props declared but never named. **It does not check dialogue density, and you should not rewrite the drama to silence it.**
+It never blocks an import. Only a few deterministic must-fix items (■: a moving close-up, a prop declared but never named) make the exit code 1 under `--gate`, and those must be fixed before hand-over; everything else (▲) is advice, and any you leave needs one line of reason in your hand-over message. What it reports: thin visuals, moving close-ups, too many static shots, monotonous camera (one move too often, or three in a row), identical shot lengths, another scene's objects inside a clip, scenes without a key light, scene and prop summaries that open with story notes, props declared but never named. **It does not check dialogue density, and you should not rewrite the drama to silence it.**
