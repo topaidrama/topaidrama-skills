@@ -16,11 +16,13 @@
  * contradict the template's 4 / 6 / 8 s shot tiers), and the importer already reports verbatim-line and
  * reference-image problems, so they are not repeated here.
  *
- * L10–L13 (added 0.4.1) are all INFO, never gate, and only speak once the file is big enough to have a share:
- *   L10 whole-file close-up share (a per-clip quota would push writers to convert narrative shots), L11 how much of
- *   the file is eye level (angle is the one lever a writer usually leaves unspent), L12 a speaking shot with no body
- *   or face to perform with, L13 a clip that continues the previous clip's scene without re-stating blocking in its
- *   first shot (clips are independent, so the model re-blocks and people jump between clips).
+ * L10–L15 are all INFO, never gate, and only speak once there is enough material to talk about a share:
+ *   L10 close-up share, per clip and two-sided (25–40%): too few keeps the audience at a distance, too many makes
+ *   faces cheap and the rhythm choppy; L11 how much of the file is eye level (angle is the one lever a writer usually
+ *   leaves unspent), L12 a speaking shot with no body or face to perform with, L13 a clip that continues the previous
+ *   clip's scene without re-stating blocking in its first shot (clips are independent, so the model re-blocks and
+ *   people jump between clips), L14 how much of the 60-character budget per shot is left unused, L15 how many shots
+ *   name a sound (this model generates audio natively, so a silent visual is a silent shot).
  */
 import { readFileSync } from 'node:fs'
 
@@ -38,6 +40,10 @@ const BODY_ZH = /眼|目光|视线|睫毛|眉|脸|嘴角|唇|下颌|喉|颈|肩|
 const BODY_EN = /eye|gaze|glance|brow|lip|jaw|throat|neck|shoulder|back|hand|finger|wrist|knee|foot|feet|breath|forehead|nose|face/i
 const PLACE_ZH = /左|右|前|后|门内|门口|居中|中央|墙边|窗前|背对|面向|画外/
 const PLACE_EN = /left|right|front|behind|inside|doorway|centred|centered|corner|facing|turns away|off.?screen/i
+// L15: a shot that names something audible. The model generates audio natively, so this is the only place sound is
+// written down at all; an unmentioned sound is a silent shot.
+const SOUND_ZH = /声|响|吱|嗡|哗|滴|闷|脆|余音|回音/
+const SOUND_EN = /\bsound|noise|ring|echo|drip|clatter|creak|rustle|clink|hum|splash|thud|scrape|hiss|crack/i
 
 // A scene description that states where the key light comes from. Plain "warm light" does not count.
 const KEY_LIGHT_ZH = /主光|唯一光源|光源|逆光|侧光|顶光|斜照|斜切|斜射|补光|暗部|硬光|柔光|不用平光/
@@ -118,9 +124,21 @@ const T = {
     zh: (name) => `场景「${name}」的「英文描述」里没有主光交代，而出图时优先取英文描述（中文描述只是兜底）。把主光那句也写进英文描述。`,
     en: (name) => `Scene "${name}" has an English description without a key-light statement. When one exists the scene image is drawn from it, not from the primary-language text; put the key-light sentence there too.`,
   },
-  closeupShare: {
-    zh: (p, a, b) => `全片 ${b} 个镜头里只有 ${a} 个是特写（${p}%）：短剧通常用 25%–40% 的特写去打情绪点与信息点，太少会让观众一直离人物很远。这是提醒，不是硬要求——别为了凑数把叙事镜改成特写，只在本来该给情绪的地方考虑切近。`,
-    en: (p, a, b) => `Only ${a} of ${b} shots are close-ups (${p}%): short drama usually spends 25–40% on close-ups for emotion and information beats, and going far below that keeps the audience at a distance. Advice only: do not turn narrative shots into close-ups just to raise the number.`,
+  closeupFew: {
+    zh: (p, a, b) => `这个片段 ${b} 个镜头里只有 ${a} 个是特写（${p}%），低于 25%：这一段没有给情绪落点，观众始终离人物很远。找五类必给特写的地方——情绪拐点、关键道具、眼神记忆点、台词重音、反应镜头——挑一两个改成特写即可，别为了凑数把叙事镜全改近。`,
+    en: (p, a, b) => `Only ${a} of ${b} shots in this clip are close-ups (${p}%), under 25% — this stretch never lands an emotion. Look for the five places that earn a close-up (emotional turn, key prop, eye memory, dialogue stress, reaction) and convert one or two; do not turn narrative shots into close-ups to raise the number.`,
+  },
+  closeupMany: {
+    zh: (p, a, b) => `这个片段 ${b} 个镜头里有 ${a} 个是特写（${p}%），高于 40%：特写滥用会让人脸变廉价、节奏变碎。留最疼的那一两处，其余退到近景或中景，让特写重新值钱。`,
+    en: (p, a, b) => `${a} of ${b} shots in this clip are close-ups (${p}%), over 40% — that makes faces cheap and the rhythm choppy. Keep the one or two that hurt most, drop the rest to a medium close-up so the close-up means something again.`,
+  },
+  budgetLeft: {
+    zh: (avg, cap, left) => `全片画面平均 ${avg} 字，平台单镜上限是 ${cap} 字：还有 ${left} 字的位置没用。这不是让你堆形容词，是把每镜写成四段——动作（谁做了什么）＋光位（光从哪来、落在哪）＋声音（这一镜听见什么）＋一个具体物件（场景里真实有的东西）。四段各一句短语，正好填满，也正好是模型缺的四个信息。`,
+    en: (avg, cap, left) => `Visuals average ${avg} characters against the platform's ${cap}-character limit — ${left} characters per shot are going unused. That is not an invitation to add adjectives: write each shot in four beats — action (who does what) + light (where it comes from, where it lands) + sound (what we hear) + one concrete object (something this scene really has). A short clause each fills the budget with the four things the model is missing.`,
+  },
+  silentShots: {
+    zh: (p, a, b) => `全片 ${b} 个镜头里只有 ${a} 个画面写了声音（${p}%）。这个模型的音频是同期生成的，画面里没写声音，这一镜就是哑的——雨、铜铃、脚步、衣料、弦断，都是能直接写进画面的东西，不占额外字段。每镜补半句即可。`,
+    en: (p, a, b) => `Only ${a} of ${b} shots name a sound (${p}%). This model generates audio natively, so a shot that never mentions sound plays silent — rain, a bell, footsteps, cloth, a snapping string all fit inside the visual field itself. Half a clause per shot is enough.`,
   },
   flatAngle: {
     zh: (p, a, b) => `全片 ${b} 个镜头里 ${a} 个是「平视」（${p}%）：角度是唯一还没花钱的维度，同一句台词换个角度意思就变了——仰拍给压迫、俯拍给弱势、斜角给不安、地平视角给孤立、顶视给空间关系。平视是默认值，不该是唯一值。`,
@@ -148,10 +166,13 @@ const RULE = {
   noKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   enNoKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   staticWhole: ['L03', '固定镜过多', 'too many static shots'],
-  closeupShare: ['L10', '特写偏少', 'few close-ups'],
+  closeupFew: ['L10', '特写偏少', 'few close-ups'],
+  closeupMany: ['L10', '特写过多', 'too many close-ups'],
   flatAngle: ['L11', '角度单调', 'flat angles'],
   dialogueNoBody: ['L12', '台词镜缺表演', 'dialogue shot with no visible performance'],
   clipOpeningNoPlace: ['L13', '片段首镜缺站位', 'clip opening without blocking'],
+  budgetLeft: ['L14', '画面字数没吃满', 'visual text leaves the budget unused'],
+  silentShots: ['L15', '画面没写声音', 'shots name no sound'],
 }
 
 // ---------------------------------------------------------------- rules
@@ -178,13 +199,17 @@ let visualSum = 0
 let closeupTotal = 0
 let angleTotal = 0
 let flatTotal = 0
+let soundTotal = 0
+let bandChecked = false
 let prevClip = null
 const camCount = {}
 const BODY = fileLang === 'zh' ? BODY_ZH : BODY_EN
 const PLACE = fileLang === 'zh' ? PLACE_ZH : PLACE_EN
+const SOUND = fileLang === 'zh' ? SOUND_ZH : SOUND_EN
 for (const c of clips) {
   const here = c.scene
   let staticInClip = 0
+  let closeupInClip = 0
   let prevCam = ''
   let run = 0
   let runReported = false
@@ -198,7 +223,8 @@ for (const c of clips) {
   prevClip = c
   for (const s of c.shots) {
     shotTotal++
-    if (CLOSEUPS.has(s.size)) closeupTotal++
+    if (CLOSEUPS.has(s.size)) { closeupTotal++; closeupInClip++ }
+    if (s.visual && SOUND.test(s.visual)) soundTotal++
     if (s.angle) { angleTotal++; if (FLAT_ANGLE.test(s.angle)) flatTotal++ }
     if (s.text && s.visual && !BODY.test(s.visual)) noBody.push(s.n)
     const cam = stripSpeed(s.cam || '') || (fileLang === 'zh' ? '固定' : 'static')
@@ -231,6 +257,14 @@ for (const c of clips) {
   if (unnamed.length) add('propUnnamed', 'WARN', c.line, whereClip(c), unnamed)
   if (noBody.length) add('dialogueNoBody', 'INFO', c.line, whereClip(c), noBody)
   if (thinShots.length) add('thin', 'WARN', thinShots[0].line, whereClip(c), thinShots, THIN_MIN)
+  if (c.shots.length >= 5) {
+    // L10 is per clip and two-sided: a clip is one independently generated video, so its own close-up share is what the
+    // audience feels. The 25–40% band is the short-drama norm; both ends of it are visible on screen.
+    bandChecked = true
+    const p = Math.round((closeupInClip / c.shots.length) * 100)
+    if (p < 25) add('closeupFew', 'INFO', c.line, whereClip(c), p, closeupInClip, c.shots.length)
+    else if (p > 40) add('closeupMany', 'INFO', c.line, whereClip(c), p, closeupInClip, c.shots.length)
+  }
   if (c.shots.length >= 3) {
     const p = Math.round((staticInClip / c.shots.length) * 100)
     if (p > 70) add('staticHeavy', 'WARN', c.line, whereClip(c), p, staticInClip, c.shots.length)
@@ -258,10 +292,21 @@ if (shotTotal >= 6) {
   const p = Math.round((staticTotal / shotTotal) * 100)
   if (p > 70) add('staticWhole', 'WARN', 0, msgLang === 'zh' ? '全文' : 'whole file', p, staticTotal, shotTotal)
 }
-// L10 / L11: whole-file balance. Only meaningful once there are enough shots to talk about a share.
-if (shotTotal >= 10) {
+// L10 fallback: a file made only of short clips still gets one whole-file reading of the same band.
+if (!bandChecked && shotTotal >= 10) {
   const cp = Math.round((closeupTotal / shotTotal) * 100)
-  if (cp < 20) add('closeupShare', 'INFO', 0, msgLang === 'zh' ? '全文' : 'whole file', cp, closeupTotal, shotTotal)
+  if (cp < 25) add('closeupFew', 'INFO', 0, msgLang === 'zh' ? '全文' : 'whole file', cp, closeupTotal, shotTotal)
+  else if (cp > 40) add('closeupMany', 'INFO', 0, msgLang === 'zh' ? '全文' : 'whole file', cp, closeupTotal, shotTotal)
+}
+// L14 / L15: the visual field is the only place action, light and sound are written down, and it has a hard 60-character
+// cap. Leaving a quarter of it empty is the cheapest quality left on the table.
+if (shotTotal >= 10) {
+  const cap = fileLang === 'zh' ? 60 : 200
+  const avg = Math.round(visualSum / shotTotal)
+  const floor = fileLang === 'zh' ? 48 : 160
+  if (avg < floor) add('budgetLeft', 'INFO', 0, msgLang === 'zh' ? '全文' : 'whole file', avg, cap, cap - avg)
+  const sp = Math.round((soundTotal / shotTotal) * 100)
+  if (sp < 30) add('silentShots', 'INFO', 0, msgLang === 'zh' ? '全文' : 'whole file', sp, soundTotal, shotTotal)
 }
 if (angleTotal >= 8) {
   const ap = Math.round((flatTotal / angleTotal) * 100)

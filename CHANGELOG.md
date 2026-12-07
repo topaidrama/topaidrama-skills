@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.2 (2026-12-07)
+
+- **Re-exported from the product after it opened the "Realistic" art style (真人风格 / `realistic`) to every new project.** The `画风:` line in the import format now lists five choices (2D动漫 / 3D玄幻 / 二次元 / 精致国漫 / 真人风格), in both `references/{zh,en}/02-format-and-fields.md` and the bundled `validate-import.mjs`. The guides were not rewritten: picture-quality advice is style-agnostic, and no realistic-specific lint rule exists (not yet measured on a real-person render).
+
+- **L10 became the rule it should have been: per clip, and two-sided.** 0.5.1 read the whole file and only looked for too few close-ups (below 20%). Measured against a director-grade script on the same story, that is a looser ruler than the one a human director uses: the reference file flagged its own segments at 16.7% (too few) *and* 50% (too many), on a 25–40% band read per 30-second unit. A clip is one generated video, so its own share is what the audience feels. L10 now fires per clip outside 25–40% — too few ("this stretch never lands an emotion") and too many ("faces go cheap, the rhythm fragments") — and falls back to the whole file only when no clip has 5 shots.
+- **L14 the budget is not spent.** The visual field advances into the video prompt verbatim and has a hard 60-character cap; drafts stop around 42, leaving a quarter of it empty, so the model fills the gap differently in every shot. Fires when the average visual is under 48 characters. The fix is not adjectives: it is the four-beat line — action + light + sound + one concrete object.
+- **L15 no shot names a sound.** This model generates audio natively (`clipNativeAudio`), so sound has no field of its own and a visual that never mentions it plays silent. Fires when fewer than 30% of shots name something audible. Measured on the 0.5.1 hand-over file: 0 of 49 shots named a sound, against 55 of 55 in the reference script.
+- **`tests/lint/dense.zh.md`** — 12 shots, 54.9 characters average, a sound in every visual, close-ups at 25%, eye level at 58%: the fixture that must stay at zero findings, so L10/L14/L15 cannot be "fixed" by loosening them into silence. `check.mjs` asserts it, asserts L10–L15 all fire on `monotone.zh.md`, and asserts `--gate` stays 0 on both.
+- Guides (zh/en) §3 rewritten from "35–55 chars, three layers" to "48–58, four beats", and §4.5 rewritten from a one-sided share to the per-clip band with both failure modes named.
+- **Same 270-second script, 0.5.1 → 0.5.2 hand-over:** close-ups 22% → 35% (every clip inside the band), visuals 43.8 → 53.2 characters (89% of the cap), shots naming a sound 0/49 → 49/49, findings 0 (with the sharper rules now in place) and `--gate` exit 0.
+
 ## 0.5.1 (2026-12-07)
 
 - **L10–L13: the four levers a draft leaves unspent.** All INFO, none can gate, and each only speaks once the file is big enough for the share to mean something. They sit on top of 0.5.0's gate: the gate stops a file that is wrong, these four point at a file that is merely flat.

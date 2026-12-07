@@ -179,9 +179,12 @@ ${String(e.stdout || e.message)}`)
     if (good && good.findings.length) fail(`lint-import.mjs reports ${good.findings.length} finding(s) on tests/lint/good.zh.md (expected none): ${[...rules(good)].join(', ')}`)
     const badEn = run('bad.en.md')
     if (badEn) for (const r of ['L01', 'L02', 'L06']) if (!rules(badEn).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/bad.en.md`)
-    // L10–L13: whole-file balance, performance cues and clip-opening blocking
+    // L10–L15: close-up band per clip, performance cues, clip-opening blocking, budget use and sound
     const monoLint = run('monotone.zh.md')
-    if (monoLint) for (const r of ['L10', 'L11', 'L12', 'L13']) if (!rules(monoLint).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/monotone.zh.md`)
+    if (monoLint) for (const r of ['L10', 'L11', 'L12', 'L13', 'L14', 'L15']) if (!rules(monoLint).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/monotone.zh.md`)
+    // ...and the opposite direction: a file that spends the budget, names sound and holds the band must stay clean
+    const dense = run('dense.zh.md')
+    if (dense && dense.findings.length) fail(`lint-import.mjs reports ${dense.findings.length} finding(s) on tests/lint/dense.zh.md (expected none): ${[...rules(dense)].join(', ')}`)
     // shooting sheet: derived blocks must be present and correct on the fixtures
     {
       const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')
@@ -215,6 +218,7 @@ ${String(e.stdout || e.message)}`)
       const run = (name, extra) => { try { execFileSync(process.execPath, [lint, path.join(root, 'tests', 'lint', name), ...extra], { stdio: 'pipe' }); return 0 } catch (e) { return e.status ?? 1 } }
       if (run('bad.zh.md', ['--gate']) !== 1) fail('lint-import.mjs --gate must exit 1 on tests/lint/bad.zh.md (must-fix items present)')
       if (run('good.zh.md', ['--gate']) !== 0) fail('lint-import.mjs --gate must exit 0 on tests/lint/good.zh.md')
+      if (run('dense.zh.md', ['--gate']) !== 0) fail('lint-import.mjs --gate must exit 0 on tests/lint/dense.zh.md')
       if (bad && !bad.findings.some((f) => f.gate && f.rule === 'L02') ) fail('lint-import.mjs no longer marks L02 as a gate rule')
     }
     // sheet --check and overwrite protection

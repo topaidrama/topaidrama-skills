@@ -2,7 +2,7 @@
 name: topaidrama-source-script-prep
 description: Prepare an already-finished story or screenplay so it uploads cleanly to TopAIDrama's "Upload script" (原稿直拍) and splits into the right episodes. Checks and fixes episode headings, length, file format and front matter without changing the plot or dialogue. Use when the user has a finished script, novel chapters or screenplay and wants to film it as written on TopAIDrama, or mentions 上传剧本, 原稿直拍, 切集, 分集标题, source script, upload script.
 metadata:
-  version: "0.5.1"
+  version: "0.5.2"
 ---
 
 # Prepare a finished script for TopAIDrama "Upload script"
