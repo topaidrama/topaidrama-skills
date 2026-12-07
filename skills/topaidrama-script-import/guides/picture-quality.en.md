@@ -21,7 +21,8 @@ From the product source as read on 2026-12-07; re-check if the product changes:
 - Give 3 to 5 **placement anchors** (door at the right rear, screen at the left rear, low table in the middle) so shots have something to refer to.
 - Write the key-light sentence in the **English description** too, if the file has one: the image is drawn from it.
 - Skip "3200K" and "eight centimetres"; write "warm gold", "a hand's width high".
-- Start `Summary` with a short lighting phrase ("warm gold key light from the right rear, wet stones carrying a bright streak"), then the usual note on what the scene is for.
+- Start `Summary` with a short lighting phrase ("warm gold key light from the right rear, wet stones carrying a bright streak"), then the usual note on what the scene is for. **Do not open it with story bookkeeping** ("Episode 1 opening", "where the back door is"): the leading clauses become the video prompt's "keep…" line verbatim (checked by compiling both versions locally: the original scene summary produced "keep where the back door is, episode 1 opening", with no visual content).
+- **The same goes for a prop's `Summary`**: its opening also becomes "keep…". The original gave "the Gu family's old thing, carried for ten years"; open with looks instead ("blackened seven-string zither, scorched notch at the tail, fine cracks") and put the story use after. Characters do not have this problem: theirs comes from the opening of `Appearance`.
 - If one place looks very different by day and by night, make two scene entries (name carries the time of day) so each has one lighting set-up. Each extra scene uses a reference-image slot, so watch the limit.
 
 ## 3. Visual: layered, with room to breathe
@@ -30,11 +31,12 @@ Aim for roughly 140 to 220 characters (the lint flags anything under 100). One s
 
 - Close-ups and inserts are short by nature; they show one detail and need no padding.
 - The template's other rules still apply: only what is visible, no psychology, no camera terms, names exactly as defined, listener off screen, lines copied verbatim.
+- **To get a prop on screen, name it in `Visual` by its defined name**: the platform attaches a prop's reference image only when a visual names it. Checked by compiling locally: a clip declared the zither but its visuals only said "plucks" and "the string", so the compiled prompt had no zither reference, although the snapped string was the key image of that clip.
 - **Do not leak another scene into a clip**: if the clip is set on the street, the shoe must not step onto the hall's tiles. A new scene starts a new clip.
 
 ## 4. Camera: choose on purpose
 
-The template says "no camera written means static", and scripts often end up 85% static. For every non-close-up shot, choose a move once: push in (pressure, information), pull out (reveal, isolate), follow (travel), slide (look along something), pan (a glance), handheld (panic, tension). A "slow" / "fast" prefix is allowed. Close-ups are always static. Keep static shots to 70% of the file or less, but only with a reason; no reason, stay static.
+The template says "no camera written means static", and scripts often end up 85% static. For every non-close-up shot, choose a move once: push in (pressure, information), pull out (reveal, isolate), follow (travel), slide (look along something), pan (a glance), handheld (panic, tension). A "slow" / "fast" prefix is accepted by the importer but is stripped when the video prompt is compiled (checked locally: slow push → push), so put the pace into the action in `Visual` instead. Close-ups are always static. Keep static shots to 70% of the file or less, but only with a reason; no reason, stay static.
 
 ## 5. Between clips
 
@@ -48,4 +50,4 @@ Run the validator first (`validate-import.mjs`, must pass), then the picture-qua
 node scripts/lint-import.mjs <file>
 ```
 
-It only advises and never blocks an import: thin visuals, moving close-ups, too many static shots, identical shot lengths, another scene's objects inside a clip, scenes without a key light. **It does not check dialogue density, and you should not rewrite the drama to silence it.**
+It only advises and never blocks an import: thin visuals, moving close-ups, too many static shots, identical shot lengths, another scene's objects inside a clip, scenes without a key light, props declared but never named. **It does not check dialogue density, and you should not rewrite the drama to silence it.**

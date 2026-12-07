@@ -21,7 +21,7 @@ import { readFileSync } from 'node:fs'
 const L = {
   zh: {
     h: { project: '项目信息', chars: '角色', scenes: '场景', props: '道具', skills: '招式', eps: '剧集' },
-    f: { desc: '描述', descEn: '英文描述', summary: '简介', scene: '场景', size: '景别', angle: '角度', cam: '运镜', visual: '画面', speaker: '说话人', line: '台词' },
+    f: { desc: '描述', descEn: '英文描述', summary: '简介', scene: '场景', props: '道具', size: '景别', angle: '角度', cam: '运镜', visual: '画面', speaker: '说话人', line: '台词' },
     ep: /^###\s*第\s*(\d+)\s*集/,
     clip: /^####\s*片段\s*(\d+)/,
     shot: /^分镜\s*(\d+)\s*[｜|]\s*(\d+)\s*秒\s*[-–—]\s*(\d+)\s*秒/,
@@ -29,7 +29,7 @@ const L = {
   },
   en: {
     h: { project: 'Project', chars: 'Characters', scenes: 'Scenes', props: 'Props', skills: 'Skills', eps: 'Episodes' },
-    f: { desc: 'Description', descEn: 'English description', summary: 'Summary', scene: 'Scene', size: 'Shot size', angle: 'Angle', cam: 'Camera', visual: 'Visual', speaker: 'Speaker', line: 'Line' },
+    f: { desc: 'Description', descEn: 'English description', summary: 'Summary', scene: 'Scene', props: 'Props', size: 'Shot size', angle: 'Angle', cam: 'Camera', visual: 'Visual', speaker: 'Speaker', line: 'Line' },
     ep: /^###\s*Episode\s*(\d+)/i,
     clip: /^####\s*Clip\s*(\d+)/i,
     shot: /^Shot\s*(\d+)\s*\|\s*(\d+)\s*s\s*[-–—]\s*(\d+)\s*s/i,
@@ -110,7 +110,7 @@ lines.forEach((raw, idx) => {
   if (section !== 'eps') return
   if ((m = V.ep.exec(l))) { curEp = Number(m[1]); curClip = curShot = null; return }
   if ((m = V.clip.exec(l))) {
-    curClip = { ep: curEp, n: Number(m[1]), line: ln, scene: '', shots: [] }
+    curClip = { ep: curEp, n: Number(m[1]), line: ln, scene: '', props: [], shots: [] }
     clips.push(curClip)
     curShot = null
     return
@@ -123,7 +123,11 @@ lines.forEach((raw, idx) => {
   }
   if ((m = V.sep.exec(l))) {
     const [, k, v] = m
-    if (!curShot) { if (k === V.f.scene) curClip.scene = v.trim(); return }
+    if (!curShot) {
+      if (k === V.f.scene) curClip.scene = v.trim()
+      else if (k === V.f.props) curClip.props = v.split(/[、,，]s*/).map((x) => x.trim()).filter(Boolean)
+      return
+    }
     if (k === V.f.size) curShot.size = v.trim().toLowerCase()
     else if (k === V.f.angle) curShot.angle = v.trim()
     else if (k === V.f.cam) curShot.cam = v.trim().toLowerCase()
@@ -162,6 +166,10 @@ const T = {
     zh: (m, here, other) => `画面写了「${m}」，但本片段的场景「${here}」里没有它，它出自场景「${other}」。多半是上一个场景的画面串了过来：改成本场景有的地面或物件。`,
     en: (m, here, other) => `The shot text mentions "${m}", which scene "${here}" does not have; it belongs to scene "${other}". Probably the previous scene leaking in: use something this scene actually has.`,
   },
+  propUnnamed: {
+    zh: (names) => `片段声明了道具「${names.join('、')}」，但没有一个分镜的画面里用原名点到它：平台只给画面里点了名的道具附参考图，声明了不写，视频里就没有这件道具的参考（常见情形：只写了「拨弦」「琴弦」，没写「焦尾琴」）。要它出镜，就在相关分镜的画面里写出它的原名；不需要它出镜，就从声明里去掉。`,
+    en: (names) => `The clip declares the prop "${names.join(', ')}" but no shot's visual names it by its defined name. The platform attaches a prop's reference image only when a visual names it, so the video gets no reference for it (typical: the visual says "plucks the string" but never "the burnt-tail zither"). Name it in the shots where it appears, or drop it from the declaration.`,
+  },
   noKeyLight: {
     zh: (name) => `场景「${name}」的描述里没有交代主光：光从哪个方向来、什么质感、暗部偏什么色。场景图和视频的光线完全靠它，只写"昏黄灯光"模型会打平光。建议加一句，例如：主光是右后方门缝漏出的暖灯，硬光，地面映出一道亮带，暗部偏冷青，不用平光。`,
     en: (name) => `Scene "${name}" does not say where the key light comes from, how hard it is, or what colour the shadows take. The scene image and the video lean on it entirely; "warm light" alone gives flat lighting. Add a sentence, e.g. "The key light is warm lamplight leaking hard-edged from a door crack at the right rear, a bright streak on the floor, shadows tinted cold teal, no flat lighting."`,
@@ -178,6 +186,7 @@ const RULE = {
   uniform: ['L04', '镜长雷同', 'uniform shot length'],
   bleedScene: ['L05', '场景串味', 'scene bleed'],
   bleedMaterial: ['L05', '场景串味', 'scene bleed'],
+  propUnnamed: ['L07', '道具未点名', 'prop never named'],
   noKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   enNoKeyLight: ['L06', '场景缺主光', 'scene without key light'],
   staticWhole: ['L03', '固定镜过多', 'too many static shots'],
@@ -230,6 +239,8 @@ for (const c of clips) {
       }
     }
   }
+  const unnamed = c.props.filter((name) => !c.shots.some((x) => x.visual.includes(name)))
+  if (unnamed.length) add('propUnnamed', 'WARN', c.line, whereClip(c), unnamed)
   if (thinShots.length) add('thin', 'WARN', thinShots[0].line, whereClip(c), thinShots, THIN_MIN)
   if (c.shots.length >= 3) {
     const p = Math.round((staticInClip / c.shots.length) * 100)
