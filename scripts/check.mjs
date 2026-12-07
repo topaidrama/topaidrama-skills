@@ -9,6 +9,7 @@
  *  - the split import template has all its parts in zh and en
  *  - llms.txt links resolve
  *  - the bundled validator exists and accepts both shipped samples (exit 0)
+ *  - make-shooting-sheet.mjs derives the expected blocks on the lint fixtures;
  *  - the picture-quality guides exist (zh, en); lint-import.mjs reports the expected rules on tests/lint/bad.*,
  *    nothing on tests/lint/good.zh.md, and exits 0 without --strict
  *  - no placeholder text left that would ship by accident ("TODO", "FIXME")
@@ -153,8 +154,10 @@ ${String(e.stdout || e.message)}`)
 {
   const base = path.join(root, 'skills', 'topaidrama-script-import')
   for (const lang of ['zh', 'en']) {
-    const g = path.join(base, 'guides', `picture-quality.${lang}.md`)
-    if (!existsSync(g)) fail(`missing ${rel(g)}`)
+    for (const name of ['picture-quality', 'shooting-sheet']) {
+      const g = path.join(base, 'guides', `${name}.${lang}.md`)
+      if (!existsSync(g)) fail(`missing ${rel(g)}`)
+    }
   }
   const lint = path.join(base, 'scripts', 'lint-import.mjs')
   if (!existsSync(lint)) fail('missing skills/topaidrama-script-import/scripts/lint-import.mjs')
@@ -174,6 +177,30 @@ ${String(e.stdout || e.message)}`)
     if (good && good.findings.length) fail(`lint-import.mjs reports ${good.findings.length} finding(s) on tests/lint/good.zh.md (expected none): ${[...rules(good)].join(', ')}`)
     const badEn = run('bad.en.md')
     if (badEn) for (const r of ['L01', 'L02', 'L06']) if (!rules(badEn).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/bad.en.md`)
+    // shooting sheet: derived blocks must be present and correct on the fixtures
+    {
+      const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')
+      if (!existsSync(sheet)) fail('missing skills/topaidrama-script-import/scripts/make-shooting-sheet.mjs')
+      else {
+        const gen = (name, extra = []) => {
+          try {
+            return execFileSync(process.execPath, [sheet, path.join(root, 'tests', 'lint', name), '--stdout', ...extra], { stdio: 'pipe' }).toString()
+          } catch (e) {
+            fail(`make-shooting-sheet.mjs failed on tests/lint/${name}: ${String(e.stderr || e.message).trim()}`)
+            return ''
+          }
+        }
+        const g = gen('good.zh.md')
+        for (const needle of ['参考图（预估，3/7）', '| 1 | 角色 | 阿渡 |', '| 3 | 场景 | 渡口 |', '场景光影基准**：', '主光是岸上风灯', '（待填）', '本集第一个片段']) if (!g.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/good.zh.md lacks: ${needle}`)
+        const b = gen('bad.zh.md')
+        if (!b.includes('声明了道具却没在画面里点名')) fail('make-shooting-sheet.mjs does not warn about the unnamed prop on tests/lint/bad.zh.md')
+        if (!b.includes('场景光影基准**：（场景描述里没有主光说明')) fail('make-shooting-sheet.mjs does not flag the missing key light on tests/lint/bad.zh.md')
+        if (!b.includes('片段独立出片、没有尾帧接力')) fail('make-shooting-sheet.mjs lost the same-scene continuity note')
+        if (!b.includes('本片段换了场景')) fail('make-shooting-sheet.mjs lost the scene-change note')
+        const e = gen('bad.en.md')
+        if (!e.includes('Reference images (estimate')) fail('make-shooting-sheet.mjs English output lacks the reference block on tests/lint/bad.en.md')
+      }
+    }
     // advisory only: it must never fail an import, so exit code is 0 without --strict
     try {
       execFileSync(process.execPath, [lint, path.join(root, 'tests', 'lint', 'bad.zh.md')], { stdio: 'pipe' })

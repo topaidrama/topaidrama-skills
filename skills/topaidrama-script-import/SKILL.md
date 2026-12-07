@@ -2,7 +2,7 @@
 name: topaidrama-script-import
 description: Write a complete AI drama script (project info, characters, locations, props, episodes, clips and shot-by-shot storyboard) in the exact structured format that TopAIDrama's "Import script" page parses, so it imports without spending diamonds and goes straight to images and video. Use when the user wants to turn a story idea or an existing story into a TopAIDrama import file, or mentions TopAIDrama script import, structured import, TopAIDrama 导入剧本, 剧本+分镜导入, 结构化导入, 一步到分镜. Do not use for general script writing that is not meant for TopAIDrama's importer.
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # TopAIDrama script import (script + storyboard in one file)
@@ -91,6 +91,16 @@ The validator does not judge story, taste or dialogue sourcing beyond what the p
 - shot size, angle and camera movement use only words from the template's vocabulary.
 
 Later self-check rounds (consistency, taste) are for when the user asks for them.
+
+## Optional: a shooting sheet
+
+Only when the user asks for a "shooting sheet" / "director pack" (or after handing over, offer it in one line). Read `guides/shooting-sheet.<lang>.md`, then:
+
+```bash
+node scripts/make-shooting-sheet.mjs <file>     # writes <title>-shooting-sheet.md (zh: <剧名>-拍摄单.md) next to the import file
+```
+
+The script derives the scene key light, the reference images each clip will probably get (with what is dropped or never named), and each clip's opening and closing shot; you fill in blocking, camera side and prohibitions per clip. The sheet is never imported. Image-prompt books and image-number wiring tables are deliberately not offered: the platform generates and attaches reference images by name.
 
 ## Don't
 

@@ -1,0 +1,218 @@
+#!/usr/bin/env node
+/**
+ * Build a shooting sheet ("拍摄单") skeleton from a TopAIDrama import file.
+ *
+ *   node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--lang zh|en] [--ref-limit N]
+ *
+ * The sheet is a SECOND file for people (and for an agent that fills the blanks). It is never imported. Everything the
+ * script can derive is derived, so it cannot drift from the import file:
+ *   - the scene's key-light sentence, copied verbatim from the scene description;
+ *   - the reference images each clip will probably get, in the platform's order (characters, scene, props), with the
+ *     "keep…" line the platform builds from the summary / appearance, and what will NOT get an image;
+ *   - the clip's opening and closing shot, and what the previous clip of the same scene ended on (clips are generated
+ *     independently, there is no tail-frame hand-off, so the opening has to be self-contained and consistent);
+ *   - camera sequence, dialogue count, duration.
+ * What it cannot know it leaves as blanks for the author: blocking, camera side, prohibitions.
+ *
+ * The reference-image order and the "keep…" lines are an ESTIMATE of what the platform's video-prompt compiler does
+ * (it also looks at images that actually exist); the clip page in the product is authoritative.
+ *
+ * No dependencies, Node.js 18+.
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { keptClauses, parseImport } from './lib/import-structure.mjs'
+
+const argv = process.argv.slice(2)
+const flag = (n) => argv.includes(n)
+const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined }
+if (flag('--version')) { console.log('make-shooting-sheet 1'); process.exit(0) }
+const file = argv.find((a, i) => !a.startsWith('--') && !['--out', '--lang', '--ref-limit'].includes(argv[i - 1]))
+if (!file) {
+  console.error('Usage: node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--lang zh|en] [--ref-limit N]')
+  process.exit(2)
+}
+let text
+try {
+  text = readFileSync(file, 'utf8')
+} catch (e) {
+  console.error(`cannot read ${file}: ${e.message}`)
+  process.exit(2)
+}
+const S = parseImport(text)
+const lang = opt('--lang') === 'en' || opt('--lang') === 'zh' ? opt('--lang') : S.fileLang
+const zh = lang === 'zh'
+
+// Reference-image limit per video model: the template's table (01-plan-and-models). Unknown / undeclared -> 7.
+const modelName = S.project[S.V.f.model] || ''
+const MODEL_LIMITS = [[/minimax\s*h3/i, 9], [/seedance\s*2\.5/i, 7], [/seedance\s*2\.0/i, 7]]
+const declared = MODEL_LIMITS.find(([re]) => re.test(modelName))?.[1]
+// The platform keeps at most 28 characters for Chinese; the English budget (x4, like the other English limits) is an assumption.
+const KEEP_BUDGET = S.fileLang === 'zh' ? 28 : 112
+const refLimit = Number(opt('--ref-limit')) > 0 ? Number(opt('--ref-limit')) : declared || 7
+
+const KEY_LIGHT = zh
+  ? /主光|唯一光源|光源|逆光|侧光|顶光|斜照|斜切|斜射|补光|暗部|硬光|柔光|不用平光/
+  : /key light|light source|backlit|back-?light|side light|rim light|fill light|diagonal|raking|hard-edged|hard light|soft light|shadows?\b/i
+const STATIC = new Set(['固定', 'static', 'fixed', 'locked', 'locked-off'])
+const stripSpeed = (s) => s.trim().replace(/^(慢|快)/, '').replace(/^(slow|fast)\s+/i, '').replace(/固定微震$/, '固定')
+const sentences = (t) => String(t || '').split(/(?<=[。.!?])\s*/).map((x) => x.trim()).filter(Boolean)
+
+// names (and aliases) -> canonical, longest first so "沈砚秋" is not eaten by a shorter alias
+const charIndex = []
+for (const c of S.characters.values()) for (const n of [c.name, ...c.aliases]) charIndex.push([n, c.name])
+charIndex.sort((a, b) => b[0].length - a[0].length)
+const firstPos = (visual, name) => (name ? visual.indexOf(name) : -1)
+
+function charactersOf(clip) {
+  const order = []
+  const add = (n) => { if (n && !order.includes(n)) order.push(n) }
+  for (const shot of clip.shots) {
+    const hits = []
+    for (const [alias, canon] of charIndex) {
+      const p = firstPos(shot.visual, alias)
+      if (p >= 0 && !hits.some((h) => h.canon === canon)) hits.push({ canon, p })
+    }
+    hits.sort((a, b) => a.p - b.p).forEach((h) => add(h.canon))
+    const sp = shot.speaker.replace(/[（(].*[）)]$/, '').trim()
+    const byName = charIndex.find(([alias]) => alias === sp)
+    if (byName) add(byName[1])
+  }
+  return order
+}
+function propsOf(clip) {
+  const hits = []
+  for (const shot of clip.shots) for (const name of S.propsMap.keys()) if (shot.visual.includes(name) && !hits.includes(name)) hits.push(name)
+  return hits
+}
+
+const T = zh
+  ? {
+      title: (t) => `# ${t || '剧本'} 拍摄单`,
+      intro: (m, lim) => `> 由 \`make-shooting-sheet.mjs\` 从导入文件生成，**不进导入**。视频模型：${m || '（导入文件未声明，按保守档）'}；参考图上限 ${lim}。「参考图」与「保留…」是对平台编译结果的**预估**，以产品片段页为准。标「（待填）」的是脚本算不出来、要作者补的。`,
+      clip: (e, n, sc, sec, k) => `## 第${e}集 片段${n} · ${sc || '（未写场景）'}（${sec} 秒 · ${k} 镜）`,
+      light: '场景光影基准',
+      noLight: '（场景描述里没有主光说明，lint 的 L06 会提示；先去补场景描述）',
+      refs: (n, lim) => `参考图（预估，${n}/${lim}）`,
+      refHead: '| 图 | 类型 | 名称 | 提示词里的「保留…」 |\n| --- | --- | --- | --- |',
+      kChar: '角色', kScene: '场景', kProp: '道具',
+      dropped: (names) => `超过上限、会被丢弃：${names.join('、')}`,
+      declaredCharNo: (names) => `声明了出场却没在任何画面里点名（不会出镜）：${names.join('、')}`,
+      declaredPropNo: (names) => `声明了道具却没在画面里点名（没有它的参考图）：${names.join('、')}`,
+      noImageNote: '没图的角色不会出镜；角色的定妆图生成之前，这里的预估只供参考。',
+      open: '开场（首镜）',
+      close: '收尾（末镜）',
+      prevSame: (n, sc) => `上一片段（片段${n}，同为「${sc}」）的末镜`,
+      prevSameNote: '片段独立出片、没有尾帧接力：本片段首镜要自己把谁站在哪、手里拿着什么、身上湿不湿写清楚，并与上一片段末镜对得上。',
+      prevDiff: (n, sc) => `上一片段（片段${n}）在「${sc}」，本片段换了场景：重新建立，无需与它对位。`,
+      none: '（本集第一个片段）',
+      cams: '运镜序列',
+      lines: (n, who, sec) => `台词 ${n} 句${who.length ? `（${who.join('、')}）` : ''}，片段 ${sec} 秒`,
+      fill: '待填',
+      blocking: '站位（谁在画面哪侧、朝向、间距）',
+      side: '机位侧 / 固定可见锚',
+      ban: '禁项（画面、音频）',
+      shot: (n) => `分镜${n}`,
+    }
+  : {
+      title: (t) => `# ${t || 'Script'} shooting sheet`,
+      intro: (m, lim) => `> Generated by \`make-shooting-sheet.mjs\` from the import file; **never imported**. Video model: ${m || '(not declared in the file, conservative limits)'}; reference-image limit ${lim}. The reference images and "keep…" lines are an **estimate** of what the platform compiles; the product's clip page is authoritative. Items marked "(to fill)" are what the script cannot know.`,
+      clip: (e, n, sc, sec, k) => `## Episode ${e} Clip ${n} · ${sc || '(no scene)'} (${sec} s · ${k} shots)`,
+      light: 'Scene key light',
+      noLight: '(the scene description states no key light; the lint reports it as L06, fix the scene first)',
+      refs: (n, lim) => `Reference images (estimate, ${n}/${lim})`,
+      refHead: '| Image | Type | Name | "keep…" line |\n| --- | --- | --- | --- |',
+      kChar: 'character', kScene: 'scene', kProp: 'prop',
+      dropped: (names) => `Over the limit, will be dropped: ${names.join(', ')}`,
+      declaredCharNo: (names) => `Declared in the clip but named in no visual (will not appear): ${names.join(', ')}`,
+      declaredPropNo: (names) => `Declared prop that no visual names (no reference image for it): ${names.join(', ')}`,
+      noImageNote: 'A character without an image does not appear; until the look images exist this estimate is only a guide.',
+      open: 'Opening (first shot)',
+      close: 'Closing (last shot)',
+      prevSame: (n, sc) => `Previous clip (clip ${n}, same scene "${sc}"): last shot`,
+      prevSameNote: 'Clips are generated independently with no tail-frame hand-off: this clip\'s first shot must itself say who stands where, what they hold, whether they are wet, and match the previous clip\'s last shot.',
+      prevDiff: (n, sc) => `Previous clip (clip ${n}) is in "${sc}"; this clip changes scene: establish afresh, no matching needed.`,
+      none: '(first clip of the episode)',
+      cams: 'Camera sequence',
+      lines: (n, who, sec) => `${n} line(s)${who.length ? ` (${who.join(', ')})` : ''}, clip ${sec} s`,
+      fill: 'to fill',
+      blocking: 'Blocking (who is on which side, facing, spacing)',
+      side: 'Camera side / fixed visible anchor',
+      ban: 'Prohibitions (picture, audio)',
+      shot: (n) => `shot ${n}`,
+    }
+
+const out = []
+out.push(T.title(S.project[S.V.f.title]))
+out.push('')
+out.push(T.intro(modelName, refLimit))
+
+let prev = null
+for (const clip of S.clips) {
+  const last = clip.shots[clip.shots.length - 1]
+  const sec = last ? last.end : 0
+  out.push('')
+  out.push(T.clip(clip.ep, clip.n, clip.scene, sec, clip.shots.length))
+  out.push('')
+
+  // 1. scene light, verbatim
+  const sc = S.scenes.get(clip.scene)
+  const light = sc ? sentences(sc.desc).filter((x) => KEY_LIGHT.test(x)) : []
+  out.push(`- **${T.light}**：${light.length ? light.join('') : T.noLight}`)
+
+  // 2. reference images (estimate): characters > scene > props, cut from the tail at the limit
+  const chars = charactersOf(clip)
+  const props = propsOf(clip)
+  const rows = [
+    ...chars.map((n) => ({ kind: T.kChar, name: n, keep: keptClauses(S.characters.get(n)?.appearance, KEEP_BUDGET).join(zh ? '、' : ', ') })),
+    ...(clip.scene && sc ? [{ kind: T.kScene, name: clip.scene, keep: keptClauses(sc.summary, KEEP_BUDGET).join(zh ? '、' : ', ') }] : []),
+    ...props.map((n) => ({ kind: T.kProp, name: n, keep: keptClauses(S.propsMap.get(n)?.summary, KEEP_BUDGET).join(zh ? '、' : ', ') })),
+  ]
+  const kept = rows.slice(0, refLimit)
+  const dropped = rows.slice(refLimit)
+  out.push(`- **${T.refs(kept.length, refLimit)}**`)
+  out.push('')
+  out.push(T.refHead)
+  kept.forEach((r, i) => out.push(`| ${i + 1} | ${r.kind} | ${r.name} | ${r.keep || '—'} |`))
+  out.push('')
+  const notes = []
+  if (dropped.length) notes.push(T.dropped(dropped.map((r) => r.name)))
+  const declaredChars = clip.characters.filter((c) => !chars.includes(S.characters.get(c)?.name ?? c) && !chars.some((n) => S.characters.get(n)?.aliases.includes(c)))
+  const declaredProps = clip.props.filter((p) => !props.includes(p))
+  if (declaredProps.length) notes.push(T.declaredPropNo(declaredProps))
+  if (declaredChars.length) notes.push(T.declaredCharNo(declaredChars))
+  notes.forEach((n) => out.push(`  - ⚠ ${n}`))
+
+  // 3. opening / closing, and what the previous clip of the same scene ended on
+  const first = clip.shots[0]
+  const fmt = (s) => (s ? `${s.size || '—'}${s.cam ? ' / ' + stripSpeed(s.cam) : ''}：${s.visual}` : '—')
+  out.push(`- **${T.open}**：${fmt(first)}`)
+  out.push(`- **${T.close}**：${fmt(last)}`)
+  if (!prev || prev.ep !== clip.ep) out.push(`- **${zh ? '与上一片段' : 'Versus previous clip'}**：${T.none}`)
+  else if (prev.scene === clip.scene) {
+    const pl = prev.shots[prev.shots.length - 1]
+    out.push(`- **${T.prevSame(prev.n, prev.scene)}**：${fmt(pl)}`)
+    out.push(`  - ${T.prevSameNote}`)
+  } else out.push(`- **${zh ? '与上一片段' : 'Versus previous clip'}**：${T.prevDiff(prev.n, prev.scene)}`)
+
+  // 4. camera sequence and dialogue
+  const camSeq = clip.shots.map((s) => stripSpeed(s.cam || '') || (zh ? '固定' : 'static'))
+  out.push(`- **${T.cams}**：${camSeq.join(' → ')}${camSeq.every((c) => STATIC.has(c)) ? (zh ? '（全程固定）' : ' (all static)') : ''}`)
+  const who = [...new Set(clip.shots.filter((s) => s.text).map((s) => s.speaker))]
+  out.push(`- ${T.lines(clip.shots.filter((s) => s.text).length, who, sec)}`)
+
+  // 5. what only the author knows
+  out.push(`- **${T.blocking}**：（${T.fill}）`)
+  out.push(`- **${T.side}**：（${T.fill}）`)
+  out.push(`- **${T.ban}**：（${T.fill}）`)
+  prev = clip
+}
+out.push('')
+
+const body = out.join('\n')
+if (flag('--stdout')) {
+  process.stdout.write(body)
+} else {
+  const target = opt('--out') || (/\.topaidrama-import\.md$/i.test(file) ? file.replace(/\.topaidrama-import\.md$/i, zh ? '-拍摄单.md' : '-shooting-sheet.md') : file.replace(/\.md$/i, '') + (zh ? '-拍摄单.md' : '-shooting-sheet.md'))
+  writeFileSync(target, body, 'utf8')
+  console.log(`${zh ? '已生成' : 'Wrote'} ${target} (${S.clips.length} ${zh ? '个片段' : 'clips'}, ${zh ? '参考图上限' : 'reference limit'} ${refLimit})`)
+}

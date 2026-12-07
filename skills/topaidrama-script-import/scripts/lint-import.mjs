@@ -17,25 +17,7 @@
  */
 import { readFileSync } from 'node:fs'
 
-// ---------------------------------------------------------------- vocab (zh + en)
-const L = {
-  zh: {
-    h: { project: '项目信息', chars: '角色', scenes: '场景', props: '道具', skills: '招式', eps: '剧集' },
-    f: { desc: '描述', descEn: '英文描述', summary: '简介', scene: '场景', props: '道具', size: '景别', angle: '角度', cam: '运镜', visual: '画面', speaker: '说话人', line: '台词' },
-    ep: /^###\s*第\s*(\d+)\s*集/,
-    clip: /^####\s*片段\s*(\d+)/,
-    shot: /^分镜\s*(\d+)\s*[｜|]\s*(\d+)\s*秒\s*[-–—]\s*(\d+)\s*秒/,
-    sep: /^([^：:]{1,8})[：:]\s*(.*)$/,
-  },
-  en: {
-    h: { project: 'Project', chars: 'Characters', scenes: 'Scenes', props: 'Props', skills: 'Skills', eps: 'Episodes' },
-    f: { desc: 'Description', descEn: 'English description', summary: 'Summary', scene: 'Scene', props: 'Props', size: 'Shot size', angle: 'Angle', cam: 'Camera', visual: 'Visual', speaker: 'Speaker', line: 'Line' },
-    ep: /^###\s*Episode\s*(\d+)/i,
-    clip: /^####\s*Clip\s*(\d+)/i,
-    shot: /^Shot\s*(\d+)\s*\|\s*(\d+)\s*s\s*[-–—]\s*(\d+)\s*s/i,
-    sep: /^([A-Za-z][A-Za-z ]{0,30}):\s*(.*)$/,
-  },
-}
+import { keptClauses, parseImport } from './lib/import-structure.mjs'
 
 const CLOSEUPS = new Set(['特写', '大特写', 'close-up', 'extreme close-up', 'close up', 'extreme close up'])
 const STATIC = new Set(['固定', 'static', 'fixed', 'locked', 'locked-off'])
@@ -66,76 +48,9 @@ try {
   console.error(`cannot read ${file}: ${e.message}`)
   process.exit(2)
 }
-text = text.replace(/^﻿/, '')
-const lines = text.split(/\r?\n/)
-
-// File language = the headings it uses; --lang only picks the language of the messages.
-const fileLang = lines.some((l) => /^##\s*项目信息/.test(l)) ? 'zh' : lines.some((l) => /^##\s*Project\b/i.test(l)) ? 'en' : 'zh'
-const V = L[fileLang]
+const { fileLang, V, scenes, propsMap, clips } = parseImport(text)
+// --lang only picks the language of the messages; the file's own language comes from its headings.
 const msgLang = opt('--lang') === 'en' || opt('--lang') === 'zh' ? opt('--lang') : fileLang
-
-// ---------------------------------------------------------------- parse (line based, only what the rules need)
-const scenes = new Map() // name -> { line, desc, descEn, summary }
-const propsMap = new Map() // same shape; only Summary is used
-const clips = [] // { ep, n, line, scene, shots: [] }
-let section = ''
-let curScene = null
-let curEp = 0
-let curClip = null
-let curShot = null
-
-const sectionOf = (title) => Object.entries(V.h).find(([, v]) => v.toLowerCase() === title.trim().toLowerCase())?.[0] || ''
-lines.forEach((raw, idx) => {
-  const ln = idx + 1
-  const l = raw.trim()
-  if (!l) return
-  let m
-  if (/^##\s+[^#]/.test(l)) {
-    section = sectionOf(l.replace(/^##\s+/, ''))
-    curScene = curClip = curShot = null
-    return
-  }
-  if (section === 'scenes' || section === 'props') {
-    if ((m = /^###\s+(.+)$/.exec(l))) {
-      curScene = { name: m[1].trim(), line: ln, desc: '', descEn: '', summary: '' }
-      ;(section === 'scenes' ? scenes : propsMap).set(curScene.name, curScene)
-      return
-    }
-    if (curScene && (m = V.sep.exec(l))) {
-      if (m[1] === V.f.desc) curScene.desc = m[2]
-      else if (m[1] === V.f.descEn) curScene.descEn = m[2]
-      else if (m[1] === V.f.summary) curScene.summary = m[2]
-    }
-    return
-  }
-  if (section !== 'eps') return
-  if ((m = V.ep.exec(l))) { curEp = Number(m[1]); curClip = curShot = null; return }
-  if ((m = V.clip.exec(l))) {
-    curClip = { ep: curEp, n: Number(m[1]), line: ln, scene: '', props: [], shots: [] }
-    clips.push(curClip)
-    curShot = null
-    return
-  }
-  if (!curClip) return
-  if ((m = V.shot.exec(l))) {
-    curShot = { n: Number(m[1]), start: Number(m[2]), end: Number(m[3]), line: ln, size: '', angle: '', cam: '', visual: '', visualLine: ln, speaker: '', textLine: '' }
-    curClip.shots.push(curShot)
-    return
-  }
-  if ((m = V.sep.exec(l))) {
-    const [, k, v] = m
-    if (!curShot) {
-      if (k === V.f.scene) curClip.scene = v.trim()
-      else if (k === V.f.props) curClip.props = v.split(/[、,，]\s*/).map((x) => x.trim()).filter(Boolean)
-      return
-    }
-    if (k === V.f.size) curShot.size = v.trim().toLowerCase()
-    else if (k === V.f.angle) curShot.angle = v.trim()
-    else if (k === V.f.cam) curShot.cam = v.trim().toLowerCase()
-    else if (k === V.f.visual) { curShot.visual = v.trim(); curShot.visualLine = ln }
-    else if (k === V.f.speaker) curShot.speaker = v.trim()
-  }
-})
 
 // ---------------------------------------------------------------- messages
 const T = {
@@ -275,21 +190,11 @@ if (shotTotal >= 8) {
   }
 }
 // the platform keeps the leading clauses of a scene / prop summary, at most 28 characters in total, as the video's "keep…" line
-const keptClauses = (summary) => {
-  const out = []
-  let total = 0
-  for (const c of summary.replace(/\s+/g, '').split(/[，,。；;、]/u).filter(Boolean)) {
-    if (total + [...c].length > 28) break
-    out.push(c)
-    total += [...c].length
-  }
-  return out
-}
 const BOOKKEEPING = /第\s*\d+\s*[集季章]|的地方|所在|开场|主戏|first appears|where \w+ happens|episode \d+/i
 for (const [map, kind] of [[scenes, msgLang === 'zh' ? '场景' : 'scene'], [propsMap, msgLang === 'zh' ? '道具' : 'prop']]) {
   for (const [name, item] of map) {
     if (map === scenes && !usedScenes.has(name)) continue
-    const kept = keptClauses(item.summary || '')
+    const kept = keptClauses(item.summary || '', fileLang === 'zh' ? 28 : 112)
     if (kept.length && BOOKKEEPING.test(kept.join('、'))) add('summaryBookkeeping', 'WARN', item.line, `${kind}「${name}」`, kind, name, kept.join('、'))
   }
 }

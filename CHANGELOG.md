@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (2026-12-07)
+
+- **Shooting sheet (optional second file).** `scripts/make-shooting-sheet.mjs` builds a per-clip sheet from the import file: the scene's key-light sentence copied verbatim, the reference images each clip will probably get (order characters, scene, props; the "keep…" line each becomes; what is dropped over the limit; declared characters and props that no visual names), the opening and closing shot of each clip, what the previous clip of the same scene ended on (clips are independent, no tail-frame hand-off), the camera sequence, dialogue count and duration. Blocking, camera side and prohibitions are left as blanks for the author. The sheet is never imported. Guide: `guides/shooting-sheet.{zh,en}.md`; `SKILL.md` offers it only on request.
+- Checked against the product: on the two rewrite-test files, the estimated reference-image order matched the real `compileClipPrompt` output for all 6 compiled clips (still an estimate: the product also depends on which look images exist).
+- **Deliberately not built: image-prompt books (four-panel character sheets, five-panel scene boards) and image-number wiring tables.** They serve users who attach images to a video model by hand; TopAIDrama generates the look images and attaches references by name, so there is no wiring step. The useful half of a wiring table is the sheet's reference-image block. Said in the guide so nobody re-adds it.
+- `scripts/lib/import-structure.mjs`: the line-based reader is now shared by the lint and the sheet (lint results unchanged on the test files). `check.mjs` asserts the derived blocks of the sheet on the lint fixtures (zh and en), including the same-scene and scene-change notes.
+
 ## 0.3.0 (2026-12-07)
 
 - **Picture-quality layer for `topaidrama-script-import`.** A side-by-side test (same script, same 270 s) against a director-style skill showed ours reads as a clean format converter: shot visuals averaged 22 characters (the importer allows 60), 88% of shots were "static", and scene descriptions gave no light direction. Unknown fields (light, blocking, prohibitions) are silently ignored by the importer, so the fix is to spend the cells it does read. New hand-written guide `guides/picture-quality.zh.md` / `.en.md` (read before the first episode; the template and validator still win on format): key light stated once per scene and in the English description too, a scene-summary lighting phrase, 35 to 55 character layered shot visuals with light as a change only, deliberate camera moves, self-contained clip openings.

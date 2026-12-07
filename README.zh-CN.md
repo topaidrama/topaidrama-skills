@@ -14,7 +14,7 @@
 | [`topaidrama-source-script-prep`](skills/topaidrama-source-script-prep/SKILL.md) | 已经有成稿剧本、小说章节或编剧稿，想原样拍 | 调整集标题、篇幅与文件格式，让「上传剧本」切对集，**不改一个字的剧情** |
 | [`topaidrama-guide`](skills/topaidrama-guide/SKILL.md) | 想知道 TopAIDrama 是什么、流程 / 资产 / 模型 / 计费怎么运作 | 只按已核实的事实回答，不凭记忆报价，附上线上页面链接 |
 
-`topaidrama-script-import` 里的导入模板**由产品源码生成**，不是手写的；并且附带一个**校验器**（`scripts/validate-import.mjs`）——就是产品真实的导入解析器打成的单文件，无依赖：agent 交付前先按导入页同样的规则自检，带行号（见 [tools/export-from-product.ts](tools/export-from-product.ts)）。旁边还有一份手写的**画面质量层**（`guides/picture-quality.*.md`：平台到底拿哪些文字去做场景图和视频，以及怎么把这些格子写满）和一个只给建议的 **lint**（`scripts/lint-import.mjs`）：校验器告诉你导入器收不收，lint 告诉你拍出来会不会平。
+`topaidrama-script-import` 里的导入模板**由产品源码生成**，不是手写的；并且附带一个**校验器**（`scripts/validate-import.mjs`）——就是产品真实的导入解析器打成的单文件，无依赖：agent 交付前先按导入页同样的规则自检，带行号（见 [tools/export-from-product.ts](tools/export-from-product.ts)）。旁边还有一份手写的**画面质量层**（`guides/picture-quality.*.md`：平台到底拿哪些文字去做场景图和视频，以及怎么把这些格子写满）一个可选的**拍摄单**生成器（`scripts/make-shooting-sheet.mjs`：给人看的第二份文件，含每个片段会挂的参考图、场景光影和片段首尾镜头），以及一个只给建议的 **lint**（`scripts/lint-import.mjs`）：校验器告诉你导入器收不收，lint 告诉你拍出来会不会平。
 
 ## 安装
 
