@@ -2,7 +2,7 @@
 name: topaidrama-script-import
 description: Write a complete AI drama script (project info, characters, locations, props, episodes, clips and shot-by-shot storyboard) in the exact structured format that TopAIDrama's "Import script" page parses, so it imports without spending diamonds and goes straight to images and video. Use when the user wants to turn a story idea or an existing story into a TopAIDrama import file, or mentions TopAIDrama script import, structured import, TopAIDrama 导入剧本, 剧本+分镜导入, 结构化导入, 一步到分镜. Do not use for general script writing that is not meant for TopAIDrama's importer.
 metadata:
-  version: "0.5.2"
+  version: "0.6.0"
 ---
 
 # TopAIDrama script import (script + storyboard in one file)

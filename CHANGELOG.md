@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (2026-12-08)
+
+- **The validator now only accepts the script + shots format ("B version").** A file with no `#### Clip N` block at all fails with the new error `CLIPS_REQUIRED` (exit code 1), exactly like the Import script page, which stopped accepting script-only files at the same time. A script-only file that used to print "✓ PASS … the platform will split the shots after creation" no longer passes; have the AI rewrite it with the "script + shots" prompt (the skill already ships that one). Files that already carry clips are unaffected. A file where only some episodes have clips still passes with the existing mixed-episodes warning.
+- **`UNKNOWN_FIELD` now says what to do.** The fix text used to read "check the field name for typos", which sent people hunting for a typo in fields the platform simply does not support yet (focal length, tone, blocking). It now separates the two cases: a typo is fixed from the template; an unsupported field has no effect, so put that information into the Visual field.
+- Re-exported from the product (`75b5f348`); the import prompt text itself is unchanged apart from the generated-by header.
+- `--json` output keeps its `variant` field for compatibility; a passing file is always `"b"`.
+
 ## 0.5.2 (2026-12-07)
 
 - **Re-exported from the product after it opened the "Realistic" art style (真人风格 / `realistic`) to every new project.** The `画风:` line in the import format now lists five choices (2D动漫 / 3D玄幻 / 二次元 / 精致国漫 / 真人风格), in both `references/{zh,en}/02-format-and-fields.md` and the bundled `validate-import.mjs`. The guides were not rewritten: picture-quality advice is style-agnostic, and no realistic-specific lint rule exists (not yet measured on a real-person render).

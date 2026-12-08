@@ -2,14 +2,14 @@
  * Entry point of the standalone validator (`skills/topaidrama-script-import/scripts/validate-import.mjs`).
  *
  * It is NOT run directly: `tools/export-from-product.ts` bundles it with esbuild together with the product's real
- * parser (`parseScriptImportWithDeclaredModel`, the same function the Import script page runs live) and its
+ * parser (`parseScriptImportForUpload`, the same function the Import script page runs live; it only accepts the script + shots format) and its
  * own issue messages, into one dependency-free `.mjs`. So "passes here" means "passes the importer's format check".
  *
  * The `@/` imports resolve against the product repo at bundle time; `product-messages/` is aliased to its `messages/` folder.
  */
 import { readFileSync } from 'node:fs'
 import { summarizeClips } from '@/lib/script-import/clip-plan'
-import { parseScriptImportWithDeclaredModel } from '@/lib/script-import/declared-limits'
+import { parseScriptImportForUpload } from '@/lib/script-import/declared-limits'
 import { detectImportVariant } from '@/lib/script-import/detect'
 import { formatIssue, type IssueTranslator } from '@/lib/script-import/issue-text'
 import type { ParsedScript, ScriptImportIssue } from '@/lib/script-import/types'
@@ -106,7 +106,7 @@ function main(argv: string[]): number {
   const tr = translator(lang)
   const T = TEXT[lang]
 
-  const result = parseScriptImportWithDeclaredModel(text)
+  const result = parseScriptImportForUpload(text)
   const variant = detectImportVariant(text)
   const script = result.script
   const advisories = script ? pacingAdvisories(script) : []
@@ -123,7 +123,8 @@ function main(argv: string[]): number {
   const lines: string[] = [`${T.title}: ${file === '-' ? 'stdin' : file}`]
   lines.push(result.errors.length ? `✗ ${fill(T.fail, { n: result.errors.length })}` : `✓ ${T.pass}`)
   if (script) {
-    lines.push(tr.t(variant === 'b' ? 'check.detectedB' : 'check.detectedA'))
+    // a parsed script is always the script + shots format: the importer reports CLIPS_REQUIRED (an error) otherwise
+    lines.push(tr.t('check.detectedB'))
     lines.push(
       tr.t('check.summary', {
         characters: script.characters.length,
