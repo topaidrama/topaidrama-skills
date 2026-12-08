@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.2 (2026-12-08)
+
+- **Re-exported the validator from the product (`9089a5da`): a `时长：` / `字数：` / `Duration:` line inside a clip or a shot is now reported as an unknown field.** It used to be dropped without a word, because the importer keeps a list of "metadata a model likes to add" (episode count, duration, word count) that it ignores silently; that is right at episode level and wrong inside a shot, where the only duration is the `分镜 N｜a 秒 - b 秒` line. The report is a warning and never blocks an import. Every other unsupported field (focal length, tone, composition, English or bracketed spellings, in any position) was already reported.
+- `tests/lint/fight-ref.zh.md`: a fight clip that opens with a draw and a step and lands 3 of 4 blows with a receiver must not fire L16 (the rule's denominator is attack and parry shots only); `check.mjs` asserts it, and asserts the shot-level `时长` warning.
+
+## 0.7.1 (2026-12-08)
+
+- **L13 and L18 now also read the seam across an episode break.** Both were limited to two clips in the same episode, so the last clip of episode N and the first clip of episode N+1, which share a scene and are watched back to back, were never checked. A 3-episode script has one such seam, a 30-episode season has 29. Dropping the same-episode condition on the 270-second test script: the earlier file reports its 4 same-episode seams plus the cross-episode one, the rewritten file stays at zero, and `good`, `dense` and `combat-good` stay clean. Found by a retest report.
+- `tests/lint/cross.zh.md` (a two-episode file whose seam trips L13 and L18) and its rewritten twin `cross-good.zh.md` (must stay clean); guide §5 names the cross-episode case.
+- Checked and left alone: L16's 60% line does not mark the reference fight as failing (the rule only counts attack and parry shots, 3 of 4 there write who takes the blow); and a shot-level unknown field is reported by the validator in every spelling tried (after the header, indented, bulleted, bold, English); the one different case is `景别：全景 · 焦距：85mm`, which is reported as an out-of-vocabulary size.
+
 ## 0.7.0 (2026-12-08)
 
 Three picture-quality rules and two guide sections, taken from a side-by-side read of a director-grade skill (fight, acting and clip-seam rules) against the same 270-second script. All three rules are INFO and none can gate: they are heuristics, and one false positive must never block a hand-over (the same reason L10–L15 never gate).

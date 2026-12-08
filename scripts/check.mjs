@@ -152,6 +152,20 @@ ${String(e.stdout || e.message)}`)
   }
 }
 
+// 0.7.2: a duration / word-count line inside a shot is no longer swallowed silently (the importer reports it as an unknown field)
+{
+  const validator = path.join(root, 'skills', 'topaidrama-script-import', 'scripts', 'validate-import.mjs')
+  if (existsSync(validator)) {
+    const src = readFileSync(path.join(root, 'tests', 'lint', 'good.zh.md'), 'utf8').replace('运镜：慢推', '运镜：慢推\n时长：4秒')
+    try {
+      const out = JSON.parse(execFileSync(process.execPath, [validator, '-', '--json'], { input: src, stdio: ['pipe', 'pipe', 'pipe'] }).toString())
+      if (!out.warnings.some((w) => w.code === 'UNKNOWN_FIELD' && w.params.field === '时长')) fail('validate-import.mjs no longer reports a shot-level "时长：" line as an unknown field (re-export from the product)')
+    } catch (e) {
+      fail(`validate-import.mjs failed on the shot-level 时长 probe: ${String(e.stderr || e.message).trim()}`)
+    }
+  }
+}
+
 // picture-quality layer + lint (hand-written, not generated)
 {
   const base = path.join(root, 'skills', 'topaidrama-script-import')
@@ -192,6 +206,14 @@ ${String(e.stdout || e.message)}`)
     const combatGood = run('combat-good.zh.md')
     if (combatGood) for (const r of ['L16', 'L17', 'L18']) if (rules(combatGood).has(r)) fail(`lint-import.mjs reports ${r} on tests/lint/combat-good.zh.md (the rewritten twin must be clean of L16–L18)`)
     if (combat && combat.findings.some((f) => f.gate && ['L16', 'L17', 'L18'].includes(f.rule))) fail('L16–L18 are heuristics and must never gate a hand-over')
+    // L16 counts only attack and parry shots: a clip that opens with a draw and a step, then lands 3 of 4 blows with a receiver, must not fire
+    const fightRef = run('fight-ref.zh.md')
+    if (fightRef && rules(fightRef).has('L16')) fail('lint-import.mjs reports L16 on tests/lint/fight-ref.zh.md (non-fight shots must stay out of the denominator)')
+    // 0.7.1: L13 and L18 also read the seam between the last clip of an episode and the first clip of the next one
+    const cross = run('cross.zh.md')
+    if (cross) for (const r of ['L13', 'L18']) if (!rules(cross).has(r)) fail(`lint-import.mjs no longer reports ${r} across an episode break on tests/lint/cross.zh.md`)
+    const crossGood = run('cross-good.zh.md')
+    if (crossGood && crossGood.findings.length) fail(`lint-import.mjs reports ${crossGood.findings.length} finding(s) on tests/lint/cross-good.zh.md (expected none): ${[...rules(crossGood)].join(', ')}`)
     // shooting sheet: derived blocks must be present and correct on the fixtures
     {
       const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')

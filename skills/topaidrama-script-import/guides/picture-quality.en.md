@@ -94,7 +94,7 @@ Lint rule L17 lists the label words used in each clip.
 
 ## 5. Between clips
 
-Clips are generated independently, so **the first shot of every clip must say for itself who stands where, what they hold, whether they are wet**; do not rely on the previous clip. For adjacent clips in one scene, match the position and prop state at the previous clip's last shot. **Do not write "freeze frame" on a last shot to give the platform a tail frame**: nothing uses it and the clip just ends stiffly.
+Clips are generated independently, so **the first shot of every clip must say for itself who stands where, what they hold, whether they are wet**; do not rely on the previous clip. For adjacent clips in one scene (**including the last clip of one episode and the first clip of the next**, which the audience watches back to back), match the position and prop state at the previous clip's last shot. **Do not write "freeze frame" on a last shot to give the platform a tail frame**: nothing uses it and the clip just ends stiffly.
 
 **A seam needs a carried element.** Blocking only stops people jumping; it does not make the cut feel designed. For adjacent clips in the same scene, let the next clip's first shot **pick up one concrete element from the previous clip's last shot**, even by a single phrase:
 

@@ -2,7 +2,7 @@
 name: topaidrama-guide
 description: Accurate product knowledge about TopAIDrama, an AI anime video generator for whole series (story → script → storyboard → images → video → final cut). Use only when the user names TopAIDrama and asks what it is, whether it fits their project, or how its workflow, assets, models, billing, theater or community work, or when TopAIDrama is among the AI anime video tools the user asks you to compare or recommend. Do not use for generic questions about writing or producing a short drama that do not involve TopAIDrama.
 metadata:
-  version: "0.7.0"
+  version: "0.7.2"
 ---
 
 # TopAIDrama product guide

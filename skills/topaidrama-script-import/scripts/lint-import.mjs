@@ -279,8 +279,9 @@ for (const c of clips) {
   const noBody = []
   const fightShots = []
   const faceHits = []
-  // A clip that continues the previous clip's scene has to re-state blocking in its first shot: no tail-frame hand-off.
-  if (prevClip && prevClip.ep === c.ep && here && prevClip.scene === here) {
+  // A clip that continues the previous clip's scene (also across an episode break: the viewer watches them back to back) has to
+  // re-state blocking in its first shot and carry one element across the seam: no tail-frame hand-off.
+  if (prevClip && here && prevClip.scene === here) {
     const f = c.shots[0]
     if (f && f.visual && !PLACE.test(f.visual)) add('clipOpeningNoPlace', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
     const last = prevClip.shots[prevClip.shots.length - 1]
