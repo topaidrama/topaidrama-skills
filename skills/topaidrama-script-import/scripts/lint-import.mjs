@@ -23,6 +23,11 @@
  *   clip's scene without re-stating blocking in its first shot (clips are independent, so the model re-blocks and
  *   people jump between clips), L14 how much of the 60-character budget per shot is left unused, L15 how many shots
  *   name a sound (this model generates audio natively, so a silent visual is a silent shot).
+ * L16–L18 (0.7.0, all INFO, never gate) come from reading a director-grade skill's fight, acting and seam rules:
+ *   L16 a fight clip whose shots name the blow but not who takes it (force and deformation on the receiving body),
+ *   L17 an abstract expression label in a visual ("calm face", "complex look") that a video model cannot render,
+ *   L18 two adjacent clips in one scene whose seam shares no concrete element (clips are independent video tasks, so a
+ *   first shot that starts from nothing can only hard-cut).
  */
 import { readFileSync } from 'node:fs'
 
@@ -45,6 +50,22 @@ const PLACE_EN = /left|right|front|behind|inside|doorway|centred|centered|corner
 const SOUND_ZH = /声|响|吱|嗡|哗|滴|闷|脆|余音|回音/
 const SOUND_EN = /\bsound|noise|ring|echo|drip|clatter|creak|rustle|clink|hum|splash|thud|scrape|hiss|crack/i
 
+// L16: a shot that is a blow or a parry, and a visual that says who takes it. "Stepped back half a pace" is a displacement,
+// not an impact: the model needs the receiving body part and what it does (wrist pressed down, grip tight, footing lost).
+const FIGHT_ZH = /砍|劈|斩|格挡|架住|拳|踢|扫腿|对砍|交手|对招|相击|挥剑|挥刀|刺出|刺向|撞上|砸向|挑向|封住|咬合|交击|下切|横扫|击偏|扎进|刃/
+const FORCE_ZH_STANDALONE = /虎口|踉跄|失衡|半跪|单膝|弓起|倒飞|飞出|凹陷|震麻|被震[退开出]|被逼退|被掀|被击飞|被撞飞|侧滑|滑退|后仰/
+// a body part followed shortly by what it does under load; "手持" is the handheld camera, not a hand, so it is removed first
+const FORCE_ZH_BODY = /(手腕|手臂|臂|肩|背|胸|腹|腰|膝|腿|脚|指|掌|拳|身体|身形|重心|脚步|脚下|下颌|头)[^，。；！？]{0,6}(一沉|压沉|压得|沉|麻|绷|勒|失衡|踉跄|滑|弯|弓|翻|颤|歪|仰|倒|跪|塌|凹)/
+const FORCE_ZH = { test: (t) => { const x = String(t).replace(/手持/g, ''); return FORCE_ZH_STANDALONE.test(x) || FORCE_ZH_BODY.test(x) } }
+const FIGHT_EN = /\b(slash|strike|struck|parry|parries|parried|punch|kick|swing|swings|clash|clashes|lunge|lunges|stab|stabs|slam|slams)\b/i
+const FORCE_EN = /\b(staggers?|recoils?|buckles?|wrist|grip|forearm|knuckles?|sinks?|jolts?|shudders?|thrown back|knocked back|driven back|loses? (his|her|their) footing|knee hits|folds?)\b/i
+// L17: expression labels. A video model cannot render "complex"; it can render an eyelid, a gaze direction, a jaw.
+const ABSTRACT_ZH = /表情(平静|复杂|凝重|冷漠|冰冷|淡然|坚定|痛苦|严肃)|神色(复杂|凝重|平静|冷峻|慌张|淡然)|神情(复杂|凝重|冷峻|平静|淡漠|严肃)|面无表情|面露|眼神(凌厉|复杂|冰冷|犀利|坚定|深邃)|目光(复杂|凌厉|坚定|深邃)|(情绪|心情)(复杂|低落)|若有所思|五味杂陈/
+const ABSTRACT_EN = /\b(expressionless|blank expression|stone-?faced|unreadable (look|expression)|complex (look|expression|emotions?)|steely (gaze|look)|conflicted look|face shows|lost in thought|mixed emotions)\b/i
+// L18: words that never make a carried element
+const STOP_EN = new Set(['their', 'there', 'about', 'which', 'while', 'where', 'under', 'around', 'after', 'before', 'still', 'again', 'through', 'toward', 'towards', 'across', 'behind', 'between'])
+const STOP_ZH = '的了在着把向从被和与对是有也都一不他她它这那上下里中前后左右'
+
 // A scene description that states where the key light comes from. Plain "warm light" does not count.
 const KEY_LIGHT_ZH = /主光|唯一光源|光源|逆光|侧光|顶光|斜照|斜切|斜射|补光|暗部|硬光|柔光|不用平光/
 const KEY_LIGHT_EN = /key light|light source|backlit|back-?light|side light|rim light|fill light|diagonal|raking|hard-edged|hard light|soft light|shadows?\b/i
@@ -57,7 +78,7 @@ const MATERIALS_EN = ['flagstone', 'cobblestone', 'floor tile', 'square tile', '
 const argv = process.argv.slice(2)
 const flag = (n) => argv.includes(n)
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined }
-if (flag('--version')) { console.log('lint-import 1'); process.exit(0) }
+if (flag('--version')) { console.log('lint-import 2'); process.exit(0) }
 const file = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--lang')
 if (!file) {
   console.error('Usage: node lint-import.mjs <file|-> [--lang en|zh] [--json] [--strict] [--gate] | --version')
@@ -70,7 +91,7 @@ try {
   console.error(`cannot read ${file}: ${e.message}`)
   process.exit(2)
 }
-const { fileLang, V, scenes, propsMap, clips } = parseImport(text)
+const { fileLang, V, characters, scenes, propsMap, clips } = parseImport(text)
 // --lang only picks the language of the messages; the file's own language comes from its headings.
 const msgLang = opt('--lang') === 'en' || opt('--lang') === 'zh' ? opt('--lang') : fileLang
 
@@ -153,6 +174,18 @@ const T = {
     en: (ep, n, sc) => `Episode ${ep} clip ${n} shares scene "${sc}" with the previous clip, but its first shot names no position (no left/right/behind/in front/inside/centred/facing). Clips are independent video tasks with no tail-frame hand-off, so without a position the model re-blocks the scene and the character jumps between clips. One clause in the first shot is enough.`,
   },
 }
+T.fightNoForce = {
+  zh: (a, b, list) => `这个片段 ${b} 个打斗镜头里只有 ${a} 个写了「谁在承受」（分镜 ${list.join('、')} 只写了出招或位移）：「后撤半步」「被逼退」是位移结果，模型演不出被打到。打戏的冲击感来自受力的身体部位和它的反应——手腕被压得一沉、虎口绷紧、剑柄红绳勒进指根、肩背失衡、脚下滑退一步。每个攻防镜至少写一处承受方的部位与形变，仍在 60 字以内；写实血腥词会被平台拦截，用受力与位移代替伤口。`,
+  en: (a, b, list) => `Only ${a} of ${b} fight shots in this clip say who takes the blow (shot ${list.join(', ')} give only the strike or a displacement). "Steps back half a pace" is a result, not an impact — the model cannot play being hit. The feel of a fight is the receiving body part and what it does: wrist pressed down, grip tightening, cord biting into fingers, shoulders losing balance, footing sliding. Give every attack or parry one receiving part and its deformation, inside the character limit; gore words get blocked by platforms, so write force and displacement instead of wounds.`,
+}
+T.abstractFace = {
+  zh: (list) => `分镜 ${list.map((x) => x.n + '「' + x.hit + '」').join('、')} 用了抽象的神态标签：视频模型渲染不了「复杂」「平静」「凌厉」，只能渲染可见的东西——眼睑、视线去向、下颌、喉结、手指。把标签换成一个能看见的动作，例如「神色复杂」→「视线从琴移到他的手，下颌收紧一下又松开」。`,
+  en: (list) => `Shot ${list.map((x) => x.n + ' "' + x.hit + '"').join(', ')} use an abstract expression label. A video model cannot render "complex" or "calm"; it can render an eyelid, a gaze direction, a jaw, a throat, fingers. Replace the label with something visible, e.g. "complex look" → "her gaze moves from the zither to his hand, her jaw tightens, then loosens".`,
+}
+T.seamNoCarry = {
+  zh: (ep, n, sc) => `第${ep}集片段${n}与上一片段同在「${sc}」，但首镜画面与上一片段末镜没有任何共同的具体元素：片段是各自独立的视频任务，首镜凭空起手，接缝就只能硬切。让首镜带上末镜的一个元素——同一件物件（铜印）、同一个形状（缺口、水纹）、同一种声音（铜铃、弦颤）或同一个动作的延续。注意首镜还要写站位（L13）。`,
+  en: (ep, n, sc) => `Episode ${ep} clip ${n} continues scene "${sc}" from the previous clip, but its first shot shares no concrete element with the previous clip's last shot. Clips are independent video tasks, so a first shot that starts from nothing can only hard-cut. Carry one element across the seam: the same object, the same shape (a notch, a ripple), the same sound (a bell, a string humming) or the continuation of the same movement. The first shot should also state blocking (L13).`,
+}
 const RULE = {
   thin: ['L01', '画面过薄', 'thin visual'],
   closeupMove: ['L02', '特写不固定', 'moving close-up'],
@@ -173,6 +206,9 @@ const RULE = {
   clipOpeningNoPlace: ['L13', '片段首镜缺站位', 'clip opening without blocking'],
   budgetLeft: ['L14', '画面字数没吃满', 'visual text leaves the budget unused'],
   silentShots: ['L15', '画面没写声音', 'shots name no sound'],
+  fightNoForce: ['L16', '打戏缺受力', 'fight without a receiving body'],
+  abstractFace: ['L17', '抽象神态标签', 'abstract expression label'],
+  seamNoCarry: ['L18', '片段接缝无承接元素', 'clip seam carries nothing'],
 }
 
 // ---------------------------------------------------------------- rules
@@ -203,6 +239,32 @@ let soundTotal = 0
 let bandChecked = false
 let prevClip = null
 const camCount = {}
+const FIGHT = fileLang === 'zh' ? FIGHT_ZH : FIGHT_EN
+const FORCE = fileLang === 'zh' ? FORCE_ZH : FORCE_EN
+const ABSTRACT = fileLang === 'zh' ? ABSTRACT_ZH : ABSTRACT_EN
+const knownNames = [...characters.keys(), ...scenes.keys(), ...propsMap.keys()].filter(Boolean)
+// L18: the distinctive pieces of a visual — 2-character runs (zh) or words of 5+ letters (en) — once names, punctuation and
+// filler are removed, and only the ones that are not everywhere: a piece that turns up in more than 3 shots of the file is the
+// scene's furniture (rain, lamp, planks), not something carried across a seam. Two visuals sharing no such piece carry nothing.
+function rawTokens(visual) {
+  let t = String(visual || '')
+  for (const name of knownNames) t = t.split(name).join(' ')
+  const out = new Set()
+  if (fileLang === 'zh') {
+    for (const part of t.split(/[^一-鿿]+/)) {
+      for (let i = 0; i + 2 <= part.length; i++) {
+        const g = part.slice(i, i + 2)
+        if (![...g].some((ch) => STOP_ZH.includes(ch))) out.add(g)
+      }
+    }
+  } else {
+    for (const w of t.toLowerCase().match(/[a-z]{5,}/g) || []) if (!STOP_EN.has(w)) out.add(w)
+  }
+  return out
+}
+const tokenDf = new Map()
+for (const c of clips) for (const s of c.shots) for (const g of rawTokens(s.visual)) tokenDf.set(g, (tokenDf.get(g) || 0) + 1)
+const carryTokens = (visual) => new Set([...rawTokens(visual)].filter((g) => (tokenDf.get(g) || 0) <= 3))
 const BODY = fileLang === 'zh' ? BODY_ZH : BODY_EN
 const PLACE = fileLang === 'zh' ? PLACE_ZH : PLACE_EN
 const SOUND = fileLang === 'zh' ? SOUND_ZH : SOUND_EN
@@ -215,10 +277,18 @@ for (const c of clips) {
   let runReported = false
   const thinShots = []
   const noBody = []
+  const fightShots = []
+  const faceHits = []
   // A clip that continues the previous clip's scene has to re-state blocking in its first shot: no tail-frame hand-off.
   if (prevClip && prevClip.ep === c.ep && here && prevClip.scene === here) {
     const f = c.shots[0]
     if (f && f.visual && !PLACE.test(f.visual)) add('clipOpeningNoPlace', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
+    const last = prevClip.shots[prevClip.shots.length - 1]
+    if (f && f.visual && last && last.visual) {
+      const a = carryTokens(last.visual)
+      const b = carryTokens(f.visual)
+      if (![...a].some((g) => b.has(g))) add('seamNoCarry', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
+    }
   }
   prevClip = c
   for (const s of c.shots) {
@@ -227,6 +297,9 @@ for (const c of clips) {
     if (s.visual && SOUND.test(s.visual)) soundTotal++
     if (s.angle) { angleTotal++; if (FLAT_ANGLE.test(s.angle)) flatTotal++ }
     if (s.text && s.visual && !BODY.test(s.visual)) noBody.push(s.n)
+    if (s.visual && FIGHT.test(s.visual)) fightShots.push({ n: s.n, force: FORCE.test(s.visual) })
+    const abstractHit = s.visual && ABSTRACT.exec(s.visual)
+    if (abstractHit) faceHits.push({ n: s.n, hit: abstractHit[0] })
     const cam = stripSpeed(s.cam || '') || (fileLang === 'zh' ? '固定' : 'static')
     const isStatic = STATIC.has(cam)
     if (isStatic) { staticInClip++; staticTotal++ }
@@ -255,6 +328,12 @@ for (const c of clips) {
   }
   const unnamed = c.props.filter((name) => !c.shots.some((x) => x.visual.includes(name)))
   if (unnamed.length) add('propUnnamed', 'WARN', c.line, whereClip(c), unnamed)
+  // L16 needs a real fight (3+ blows in one clip); L17 reports once per clip so a long file does not drown the rest.
+  if (fightShots.length >= 3) {
+    const withForce = fightShots.filter((x) => x.force).length
+    if (withForce / fightShots.length < 0.6) add('fightNoForce', 'INFO', c.line, whereClip(c), withForce, fightShots.length, fightShots.filter((x) => !x.force).map((x) => x.n))
+  }
+  if (faceHits.length) add('abstractFace', 'INFO', c.line, whereClip(c), faceHits.slice(0, 4))
   if (noBody.length) add('dialogueNoBody', 'INFO', c.line, whereClip(c), noBody)
   if (thinShots.length) add('thin', 'WARN', thinShots[0].line, whereClip(c), thinShots, THIN_MIN)
   if (c.shots.length >= 5) {

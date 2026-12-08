@@ -53,9 +53,57 @@ The template says "no camera written means static", and scripts often end up 85%
 
 Close-ups carry the emotion and information beats of a short drama and **per clip** take 25–40% of the shots — both ends matter. Below 25%, that stretch never lands an emotion and the audience stays far from the characters; above 40%, faces go cheap, the rhythm fragments, and the one close-up that mattered stops mattering. A close-up or extreme close-up must stay static (the vocabulary says so, and L02 gates it); an extreme close-up is eyes, hands, part of a prop only. Do not convert narrative shots to raise the share — go close where the story already wants it: the face before a hard line, the instant of recognition, the hand letting go. The five places that earn one: emotional turn, key prop, eye memory, dialogue stress, reaction. The lint reads the band per clip as L10 (falling back to the whole file when no clip has 5 shots).
 
+## 4.6 Fights: write who takes the blow, not only who throws it
+
+The same exchange, two ways to write it:
+
+- A result: "the blade presses down the sword's spine; she steps back half a pace" — a displacement, so the model plays "took a step".
+- A force: "her wrist is pressed down, grip tightening, the red cord biting into her fingers, her sleeve dragged up" — the **receiving body part plus its reaction**, which is what a model needs to play "was hit".
+
+| Intensity | What the receiver does |
+| --- | --- |
+| Probe / light | A clear landing point and a small reaction: forearm jolts, one slide back |
+| Medium | Landing point and visible deformation: ribs fold, footing stumbles |
+| Heavy | Landing point, big deformation and displacement: head snaps back, thrown into the wall |
+| Aftermath | The room takes it: a ring of dust, splinters bursting, a table going over |
+
+Give every attack or parry at least one receiving body part and what it does (wrist, grip, shoulders, knee, footing); it fits in the character limit. **Avoid** "sent flying" and "knocked down" with no force in between, and do not cram swings and strides into a close-up (it must stay static anyway).
+
+**Platform moderation blocks realistic gore**: explicit wounds, broken bones and blood can get the whole shot rejected. Keep the impact and dodge the block by **writing consequences as force and displacement, and lethality as air and parry**:
+
+| Do not write | Write instead |
+| --- | --- |
+| breaks his bones, crushes organs | a heavy fist sinks in, shoulders drop hard, feet slide back |
+| face covered in blood | a dark scrape at the corner of the mouth, sweat and rain flung in an arc |
+| runs him through, splits his skull | the blade skims past his face, is caught and shudders, a sleeve splits open |
+| rivers of blood, blown to pieces | flagstones crack outward, loose stone pushed aside by the force |
+
+Lint rule L16 fires when a clip has at least three attack or parry shots and fewer than 60% of them say who takes the blow. It looks for a body part plus a load verb (wrist sinks, grip tightens, shoulders lose balance); a handheld camera, a crate knocked askew and a shuddering blade do not count.
+
+## 4.7 Expression and tone: write what can be seen, not a label
+
+A video model cannot render "complex look", "calm expression" or "steely gaze" — there is nothing to draw, and the face comes out empty. Replace the label with **one visible action**:
+
+- complex look → her gaze moves from the zither to his hand, her jaw tightens, then loosens
+- calm expression → eyelids still, breath kept shallow
+- steely gaze → eyes fixed on his throat, no blink
+
+Lint rule L17 lists the label words used in each clip.
+
+**Tone of a line** has no field of its own, and the line itself must match the body text exactly, so **tone can only go into the visual**, in the speaker's own shot: force, pace and feeling, one short phrase each — "holding back anger, slow, low". It is the only place besides the `Line` field that tells the model how to say it; do not put a bracketed tone inside the line itself (the validator reports "line must match the body text exactly").
+
 ## 5. Between clips
 
 Clips are generated independently, so **the first shot of every clip must say for itself who stands where, what they hold, whether they are wet**; do not rely on the previous clip. For adjacent clips in one scene, match the position and prop state at the previous clip's last shot. **Do not write "freeze frame" on a last shot to give the platform a tail frame**: nothing uses it and the clip just ends stiffly.
+
+**A seam needs a carried element.** Blocking only stops people jumping; it does not make the cut feel designed. For adjacent clips in the same scene, let the next clip's first shot **pick up one concrete element from the previous clip's last shot**, even by a single phrase:
+
+- the same object: the last shot shows a notched bronze seal → the first shot's drawn blade has a notch too
+- the same shape: ripples at the edge of a water mark → the same ripple on the floor tiles
+- the same sound: a bell swinging → a string humming, the ring carrying on
+- the same movement continued: a blade stopped at a neck → the same blade going into its sheath
+
+This only makes the seam designed (a hard cut with a reason); it cannot make it continuous at pixel level, because each clip is generated on its own and the model never sees the previous one. Lint rule L18 fires when adjacent clips in one scene share no concrete element between the previous last shot and the next first shot; words that appear all over the file (rain, lamp, planks) do not count.
 
 ## 6. Before you hand over
 
@@ -65,4 +113,4 @@ Run the validator first (`validate-import.mjs`, must pass), then the picture-qua
 node scripts/lint-import.mjs <file> --gate
 ```
 
-It never blocks an import. Only a few deterministic must-fix items (■: a moving close-up, a prop declared but never named) make the exit code 1 under `--gate`, and those must be fixed before hand-over; everything else (▲) is advice, and any you leave needs one line of reason in your hand-over message. What it reports: thin visuals, moving close-ups, too many static shots, monotonous camera (one move too often, or three in a row), identical shot lengths, another scene's objects inside a clip, scenes without a key light, scene and prop summaries that open with story notes, props declared but never named. Four more ask whether a dim was spent at all — all INFO, none can gate: a close-up share outside the 25–40% band, read per clip (L10), an eye-level share above 65% (L11), a speaking shot with nothing visible to perform with (L12), and a clip that continues the previous clip's scene without re-stating blocking in its first shot (L13). Two read the visual field as a budget: L14 when the average visual leaves more than a fifth of the 60-character limit unused, L15 when fewer than 30% of shots name a sound. **It does not check dialogue density, and you should not rewrite the drama to silence it.**
+It never blocks an import. Only a few deterministic must-fix items (■: a moving close-up, a prop declared but never named) make the exit code 1 under `--gate`, and those must be fixed before hand-over; everything else (▲) is advice, and any you leave needs one line of reason in your hand-over message. What it reports: thin visuals, moving close-ups, too many static shots, monotonous camera (one move too often, or three in a row), identical shot lengths, another scene's objects inside a clip, scenes without a key light, scene and prop summaries that open with story notes, props declared but never named. Four more ask whether a dim was spent at all — all INFO, none can gate: a close-up share outside the 25–40% band, read per clip (L10), an eye-level share above 65% (L11), a speaking shot with nothing visible to perform with (L12), and a clip that continues the previous clip's scene without re-stating blocking in its first shot (L13). Two read the visual field as a budget: L14 when the average visual leaves more than a fifth of the 60-character limit unused, L15 when fewer than 30% of shots name a sound. Three more arrived in 0.7.0, also INFO and never gating: a fight clip that does not say who takes the blow (L16), an abstract expression label (L17), and a seam between adjacent same-scene clips that carries no concrete element (L18). **It does not check dialogue density, and you should not rewrite the drama to silence it.**

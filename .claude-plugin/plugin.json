@@ -1,6 +1,6 @@
 {
   "name": "topaidrama",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Agent skills for TopAIDrama, an AI anime video generator for whole series: write a script in the platform's structured import format, prepare a finished script for upload, and answer product questions accurately.",
   "author": {
     "name": "TopAIDrama"

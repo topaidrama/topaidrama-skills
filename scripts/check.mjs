@@ -185,6 +185,13 @@ ${String(e.stdout || e.message)}`)
     // ...and the opposite direction: a file that spends the budget, names sound and holds the band must stay clean
     const dense = run('dense.zh.md')
     if (dense && dense.findings.length) fail(`lint-import.mjs reports ${dense.findings.length} finding(s) on tests/lint/dense.zh.md (expected none): ${[...rules(dense)].join(', ')}`)
+    // L16–L18 (0.7.0): a fight that never says who takes the blow, abstract expression labels, a clip seam that carries nothing —
+    // and the rewritten twin of the same scene, which must stay free of all three
+    const combat = run('combat.zh.md')
+    if (combat) for (const r of ['L16', 'L17', 'L18']) if (!rules(combat).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/combat.zh.md`)
+    const combatGood = run('combat-good.zh.md')
+    if (combatGood) for (const r of ['L16', 'L17', 'L18']) if (rules(combatGood).has(r)) fail(`lint-import.mjs reports ${r} on tests/lint/combat-good.zh.md (the rewritten twin must be clean of L16–L18)`)
+    if (combat && combat.findings.some((f) => f.gate && ['L16', 'L17', 'L18'].includes(f.rule))) fail('L16–L18 are heuristics and must never gate a hand-over')
     // shooting sheet: derived blocks must be present and correct on the fixtures
     {
       const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')

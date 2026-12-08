@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 (2026-12-08)
+
+Three picture-quality rules and two guide sections, taken from a side-by-side read of a director-grade skill (fight, acting and clip-seam rules) against the same 270-second script. All three rules are INFO and none can gate: they are heuristics, and one false positive must never block a hand-over (the same reason L10–L15 never gate).
+
+- **L16 a fight that never says who takes the blow.** A clip with three or more attack or parry shots where fewer than 60% name a receiving body part and what it does (wrist pressed down, grip tightening, footing sliding). "Steps back half a pace" is a displacement, so the model plays a step, not a hit. It ignores the handheld camera ("手持"), a crate knocked askew and a shuddering blade. On the 270-second test script it fires on exactly the one fight clip and nowhere else.
+- **L17 abstract expression labels** ("complex look", "calm face", "steely gaze") — a video model cannot render them. Reports the words per clip. Zero hits on the test script, which already writes visible cues.
+- **L18 a clip seam that carries nothing.** Adjacent clips in the same scene whose last shot and first shot share no concrete element. Pieces that appear in more than three shots of the file (rain, lamp, planks) are the scene's furniture and do not count, so a seam is only "carried" by something specific. On the test script it fires on four same-scene seams, the ones a hand check had found, and on no other.
+- **Guide §4.6 fights** (receiver part + reaction, an intensity ladder, and a rewrite table that keeps the impact while avoiding the platform moderation that blocks realistic gore), **§4.7 expression and tone** (write what can be seen; tone of a line has no field and the line must match the body text, so it goes into the speaker's visual), and **§5 seams** now asks for one carried element per same-scene seam, with the honest limit: it makes the seam designed, not continuous.
+- `tests/lint/combat.zh.md` (trips L16–L18) and its rewritten twin `combat-good.zh.md` (must stay free of all three); `check.mjs` asserts both and that none of the three can gate.
+- Not done on purpose: no field for tone, focal length or blocking (the validator already says an unknown field is ignored); no dialogue-density check; no claim that a written seam gives pixel-level continuity.
+
 ## 0.6.0 (2026-12-08)
 
 - **The validator now only accepts the script + shots format ("B version").** A file with no `#### Clip N` block at all fails with the new error `CLIPS_REQUIRED` (exit code 1), exactly like the Import script page, which stopped accepting script-only files at the same time. A script-only file that used to print "✓ PASS … the platform will split the shots after creation" no longer passes; have the AI rewrite it with the "script + shots" prompt (the skill already ships that one). Files that already carry clips are unaffected. A file where only some episodes have clips still passes with the existing mixed-episodes warning.
