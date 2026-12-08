@@ -31,10 +31,12 @@
  * L19 (0.7.3, INFO, never gate): the first shot of a clip that opens a new scene (or the first clip of the file) names no
  *   position. L13 covers the same-scene case; together they flag exactly the clips for which make-shooting-sheet.mjs leaves the
  *   blocking line as "(to fill)" (both use placeHits from lib/import-structure.mjs, and scripts/check.mjs holds them equal).
+ * L20 (0.7.4, INFO, never gate): the same character is written facing left in one shot and right in another of the same clip,
+ *   with no turn in between (the 180-degree rule: reverse shots swap screen POSITION, never FACING). Body facing only; eye-lines move on purpose.
  */
 import { readFileSync } from 'node:fs'
 
-import { keptClauses, parseImport, placeHits } from './lib/import-structure.mjs'
+import { TURN_RE, buildCharIndex, facingsOf, keptClauses, parseImport, placeHits } from './lib/import-structure.mjs'
 
 const CLOSEUPS = new Set(['特写', '大特写', 'close-up', 'extreme close-up', 'close up', 'extreme close up'])
 const STATIC = new Set(['固定', 'static', 'fixed', 'locked', 'locked-off'])
@@ -79,7 +81,7 @@ const MATERIALS_EN = ['flagstone', 'cobblestone', 'floor tile', 'square tile', '
 const argv = process.argv.slice(2)
 const flag = (n) => argv.includes(n)
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined }
-if (flag('--version')) { console.log('lint-import 2'); process.exit(0) }
+if (flag('--version')) { console.log('lint-import 3'); process.exit(0) }
 const file = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--lang')
 if (!file) {
   console.error('Usage: node lint-import.mjs <file|-> [--lang en|zh] [--json] [--strict] [--gate] | --version')
@@ -191,6 +193,10 @@ T.seamNoCarry = {
   zh: (ep, n, sc) => `第${ep}集片段${n}与上一片段同在「${sc}」，但首镜画面与上一片段末镜没有任何共同的具体元素：片段是各自独立的视频任务，首镜凭空起手，接缝就只能硬切。让首镜带上末镜的一个元素——同一件物件（铜印）、同一个形状（缺口、水纹）、同一种声音（铜铃、弦颤）或同一个动作的延续。注意首镜还要写站位（L13）。`,
   en: (ep, n, sc) => `Episode ${ep} clip ${n} continues scene "${sc}" from the previous clip, but its first shot shares no concrete element with the previous clip's last shot. Clips are independent video tasks, so a first shot that starts from nothing can only hard-cut. Carry one element across the seam: the same object, the same shape (a notch, a ripple), the same sound (a bell, a string humming) or the continuation of the same movement. The first shot should also state blocking (L13).`,
 }
+T.facingFlip = {
+  zh: (list) => `同一片段里，${list.map((x) => `「${x.name}」分镜${x.from}面朝画${x.a}、分镜${x.to}面朝画${x.b}`).join('；')}，中间没有转身或换位：一个片段是一条视频，人物朝向左右互换，观众看到的就是跨轴——对话的两个人会突然「同向」。反打镜头里人物在画面中的**位置**互换是对的，但**朝向**不变：甲始终面朝画右，乙始终面朝画左。若这里确实转了身，在那一镜写出「转身」「回头」即可。`,
+  en: (list) => `Within one clip, ${list.map((x) => `"${x.name}" faces ${x.a} in shot ${x.from} and ${x.b} in shot ${x.to}`).join('; ')}, with no turn or move across in between: a clip is one video, so a flipped facing reads as crossing the axis, and two people in conversation suddenly face the same way. In a reverse shot the people trade screen POSITION, which is right, but not FACING: A keeps facing right, B keeps facing left. If the character really turns, say so in that shot ("turns", "looks back").`,
+}
 const RULE = {
   thin: ['L01', '画面过薄', 'thin visual'],
   closeupMove: ['L02', '特写不固定', 'moving close-up'],
@@ -215,6 +221,7 @@ const RULE = {
   abstractFace: ['L17', '抽象神态标签', 'abstract expression label'],
   seamNoCarry: ['L18', '片段接缝无承接元素', 'clip seam carries nothing'],
   openingNoPlaceNewScene: ['L19', '新场景片段首镜缺站位', 'new-scene clip opening without blocking'],
+  facingFlip: ['L20', '片段内朝向左右互换', 'facing flips inside a clip'],
 }
 
 // ---------------------------------------------------------------- rules
@@ -272,6 +279,7 @@ const tokenDf = new Map()
 for (const c of clips) for (const s of c.shots) for (const g of rawTokens(s.visual)) tokenDf.set(g, (tokenDf.get(g) || 0) + 1)
 const carryTokens = (visual) => new Set([...rawTokens(visual)].filter((g) => (tokenDf.get(g) || 0) <= 3))
 const BODY = fileLang === 'zh' ? BODY_ZH : BODY_EN
+const charIndex = buildCharIndex(characters)
 const SOUND = fileLang === 'zh' ? SOUND_ZH : SOUND_EN
 for (const c of clips) {
   const here = c.scene
@@ -344,6 +352,21 @@ for (const c of clips) {
   if (fightShots.length >= 3) {
     const withForce = fightShots.filter((x) => x.force).length
     if (withForce / fightShots.length < 0.6) add('fightNoForce', 'INFO', c.line, whereClip(c), withForce, fightShots.length, fightShots.filter((x) => !x.force).map((x) => x.n))
+  }
+  // L20 (0.7.4): only the BODY facing is compared (面朝 / 面向 / facing). Eye-lines move from shot to shot on purpose, so they are never read.
+  // A shot that turns someone (TURN_RE) re-bases that shot silently; one flip is reported per character, not one per shot.
+  {
+    const last = new Map()
+    const flips = []
+    for (const s of c.shots) {
+      const turned = TURN_RE[fileLang].test(s.visual || '')
+      for (const [name, side] of facingsOf(s.visual, charIndex, fileLang, 'body')) {
+        const before = last.get(name)
+        if (before && before.side !== side && !turned && !flips.some((x) => x.name === name)) flips.push({ name, from: before.n, a: before.side, to: s.n, b: side })
+        last.set(name, { side, n: s.n })
+      }
+    }
+    if (flips.length) add('facingFlip', 'INFO', c.line, whereClip(c), flips.slice(0, 3))
   }
   if (faceHits.length) add('abstractFace', 'INFO', c.line, whereClip(c), faceHits.slice(0, 4))
   if (noBody.length) add('dialogueNoBody', 'INFO', c.line, whereClip(c), noBody)

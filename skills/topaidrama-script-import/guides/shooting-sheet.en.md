@@ -19,16 +19,19 @@ The script **derives** the following from the import file; do not copy it by han
 - **Reference images (estimate)**: which images each clip gets, in which order (characters, scene, props), the "keep…" line each becomes, what is dropped over the limit, and declared characters and props that no visual names. On the test files the order matched the product's real compile clip by clip, but it remains an estimate: the product's clip page is authoritative, and it also depends on whether a character already has its look image.
 - **Opening / closing**: size, camera and visual of the first and last shot. For adjacent clips in the same scene it shows the previous clip's last shot, to remind you that the opening must match it (clips are independent, no tail-frame hand-off).
 - **Camera sequence**, dialogue count, duration.
+- **Axis / screen direction** (0.7.4, only for a clip where two characters share a shot): the axis is the two characters of the first shot that holds both; the direction is read from the "facing…" and "looks…" words in the visuals. If no facing is written the line says so, and the fix is in the first shot's visual, not on the sheet (picture-quality §4.9; lint L20 reports contradictions).
+- **Prohibitions**: no longer one fixed sentence. "No modern objects" is written only when the characters' Era is ancient (or none is given and the genre is period / xianxia / wuxia / palace); modern or future clips do not get it. Each declared prop gets a "no duplicated X". The basis is printed at the end of the line, so a wrong guess is visible.
 
 ## What you fill in (per clip)
 
-The script cannot know these, so they are marked "(to fill)":
+What the script cannot know is marked "(to fill)":
 
 > A "(to fill)" on the Blocking line means the first shot names no position — lint rules L13 (same-scene continuation) and L19 (a new scene, or the first clip in the file) report the same test. **Fix the first shot, not only the sheet**: the sheet is never imported, so the model never sees it.
 
+- **Camera reason** (0.7.4, one line per clip, required): why the moving shots move, or why the whole clip holds still. A move you cannot give a reason for should probably be static. It is for people only: it is not imported and not in the video prompt (writing `| reason` after the camera value drops the whole move).
 - **Blocking**: who is on which side of the frame, facing which way, how far apart. Example: Shen Yanqiu under the eave at frame left facing right; Old Zhou half a step inside the door facing left; one and a half steps apart. Keep it consistent with the sides written in `Visual`; do not invent a second layout.
 - **Camera side / fixed visible anchor**: which side of the axis the camera sits on, and one or two objects always in view (the bell above the lintel, the threshold stone), as coordinates for continuing and regenerating.
-- **Prohibitions**: what must not appear in this clip's picture or sound (subtitles, watermarks, modern elements, stray background music). Only what is relevant to this clip, not a generic list.
+- **Prohibitions**: the script drafts them from the era and the declared props; check them and add what is unique to this clip (a person who must not appear, stray background music). Only what is relevant to this clip, not a generic list. For the model to actually see one, write it as a positive sentence in the visual (picture-quality §4.9).
 
 **No blanks at hand-over:** run `node scripts/make-shooting-sheet.mjs --check <sheet>`; it exits 1 while any "(to fill)" remains, and you hand the sheet over only at exit 0 (unless the user asked for a skeleton to fill themselves, and then say so plainly). Regenerating never overwrites an existing sheet without `--force`, so what is filled is not lost.
 

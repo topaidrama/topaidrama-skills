@@ -221,6 +221,13 @@ ${String(e.stdout || e.message)}`)
     if (newscene && newscene.findings.some((f) => f.gate && f.rule === 'L19')) fail('L19 is a heuristic and must never gate a hand-over')
     const goodLint = run('good.zh.md')
     if (goodLint && rules(goodLint).has('L19')) fail('lint-import.mjs reports L19 on tests/lint/good.zh.md (its first shot names a position)')
+    // 0.7.4: L20 = the same character faces left in one shot and right in another of the same clip, with no turn between. INFO, never gate.
+    // The consistent twin (reverse shots swap screen POSITION, not FACING; one shot even says "转身") must stay free of it.
+    const axisLint = run('axis.zh.md')
+    if (axisLint && rules(axisLint).has('L20')) fail('lint-import.mjs reports L20 on tests/lint/axis.zh.md (facing is consistent, and the turn shot is exempt)')
+    const axisFlip = run('axis-flip.zh.md')
+    if (axisFlip && axisFlip.findings.filter((f) => f.rule === 'L20').length !== 1) fail('lint-import.mjs must report exactly one L20 on tests/lint/axis-flip.zh.md')
+    if (axisFlip && axisFlip.findings.some((f) => f.gate && f.rule === 'L20')) fail('L20 is a heuristic and must never gate a hand-over')
     for (const name of ['newscene.zh.md', 'monotone.zh.md', 'cross.zh.md', 'good.zh.md']) {
       const r = run(name)
       if (!r) continue
@@ -249,6 +256,18 @@ ${String(e.stdout || e.message)}`)
         if (!/站位（谁在画面哪侧、朝向、间距）\*\*：首镜画面写到的方位/.test(g)) fail('make-shooting-sheet.mjs no longer drafts the blocking line from the first shot')
         const mono = gen('monotone.zh.md')
         for (const needle of ['（待填）', '禁字幕、禁水印']) if (!mono.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/monotone.zh.md lacks: ${needle}`)
+        // 0.7.4: prohibitions follow the story's era and the declared props instead of one fixed block. The old block said "no modern
+        // objects" on a modern drama, where the laptop and the glass on the desk are the content.
+        if (!g.includes('禁现代物件') || !g.includes('古装向')) fail('make-shooting-sheet.mjs must add "no modern objects" on an ancient-era file (tests/lint/good.zh.md)')
+        if (mono.includes('禁现代物件（')) fail('make-shooting-sheet.mjs adds "no modern objects" on a modern-era file (tests/lint/monotone.zh.md)')
+        const ax = gen('axis.zh.md')
+        for (const needle of ['轴线（两人连线', '江晨 ↔ 周薄森', '朝向：江晨朝画右；周薄森朝画左', '禁重复出现的「玻璃杯」', '运镜理由']) if (!ax.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/axis.zh.md lacks: ${needle}`)
+        if (ax.includes('禁现代物件（')) fail('make-shooting-sheet.mjs adds "no modern objects" on tests/lint/axis.zh.md (a modern military drama)')
+        // every clip block carries the camera-reason line, as a blank to fill
+        for (const [name, text] of [['good.zh.md', g], ['monotone.zh.md', mono], ['axis.zh.md', ax]]) {
+          const blocks = text.split(/\n(?=## )/).slice(1)
+          if (blocks.some((blk) => !/运镜理由[^\n]*：（待填）/.test(blk))) fail(`make-shooting-sheet.mjs: a clip block on tests/lint/${name} has no camera-reason blank`)
+        }
         const b = gen('bad.zh.md')
         if (!b.includes('声明了道具却没在画面里点名')) fail('make-shooting-sheet.mjs does not warn about the unnamed prop on tests/lint/bad.zh.md')
         if (!b.includes('场景光影基准**：（场景描述里没有主光说明')) fail('make-shooting-sheet.mjs does not flag the missing key light on tests/lint/bad.zh.md')

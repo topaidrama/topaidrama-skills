@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.4 (2026-12-08)
+
+Three things a public finished script (EP001) writes as document sections, taken from a six-shot side-by-side: **axis / screen direction**, **why the camera moves**, **negative constraints**. The importer only reads the fields it knows, so none of them became a field; each went to the place that can actually carry it.
+
+- **L20 (INFO, never gate): the same character faces left in one shot and right in another of the same clip, with no turn between.** Body facing only ("面朝画右" / "facing right"); eye-lines move on purpose and are never compared. Reverse shots swap screen *position*, not *facing*, so that is what the rule holds fixed. A shot that says "转身" / "turns" re-bases silently. One report per character per clip. `tests/lint/axis.zh.md` (consistent, includes a turn shot) must stay free of it; `axis-flip.zh.md` must report it once. `facingsOf` lives in `lib/import-structure.mjs`, shared with the sheet.
+- **Shooting sheet, axis and screen direction (clips where two characters share a shot).** Axis = the two characters of the first shared shot; direction = the facing and eye-line words found in the visuals, or a plain "no facing is written" that points at the first shot (the sheet is never imported, so the model cannot read it).
+- **Shooting sheet, camera reason: one blank per clip.** A reason is never in the file, so it is always "（待填）" and `--check` holds the hand-over until it is written. It is for the next person to edit the clip and never reaches the video prompt.
+- **Shooting sheet, prohibitions now follow the story.** The old fixed line said "禁现代物件" on every clip, **including a modern military drama where the laptop, the glass and the roller blind are the content**. Now: no subtitles / watermark / extras always; "no modern objects" only when the clip's characters' Era is ancient (else the genre reads as period / xianxia / wuxia / palace); each declared prop gets "no duplicated X". The basis is printed on the line. No era stated -> no era prohibition. The line never went into a prompt (the sheet is not imported), so this fixes a wrong draft, not a wrong render.
+- **Guide §4.9** (zh + en): where each of the three goes. Axis once in the first two-person shot (~20 characters), facing words repeated only when the person appears; camera reason on the sheet; prohibitions as positive sentences in the visual (duplicates, who must not be there), because the video compile has no negative-prompt channel.
+- **Tried and rejected: `运镜：固定｜理由`.** Checked with the validator: "运镜「固定｜…」不在受控词表里，已忽略". The **whole** move is dropped, "固定" included (same failure as `固定（85mm）` in 0.7.3). It would need a product change to cut at `｜`; not done.
+- **Not done, on purpose:** a document-level blocking block as an import field (no field exists, and the unit the model reads is the clip's first shot, so repeating a block per shot is not needed); gating on L20 or on a missing facing (heuristics; one false positive must not block a hand-over).
+- `scripts/check.mjs` asserts all of it; `make-shooting-sheet` is now version 2, `lint-import` 3.
+
 ## 0.7.3 (2026-12-08)
 
 - **L19 (INFO, never gates): the first shot of a clip that opens a new scene, or the first clip in the file, names no position.** L13 only looked at clips continuing the previous clip's scene, so a clip opening a scene with nobody placed was invisible to lint while the shooting sheet printed "（待填）首镜没有方位词" for it. Found on a 3-clip siege file: lint said "no advice", the sheet said one blank, and `make-shooting-sheet --check` exited 1.

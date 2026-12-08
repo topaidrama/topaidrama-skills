@@ -7,7 +7,7 @@
 export const L = {
   zh: {
     h: { project: '项目信息', chars: '角色', scenes: '场景', props: '道具', skills: '招式', eps: '剧集' },
-    f: { desc: '描述', descEn: '英文描述', summary: '简介', scene: '场景', props: '道具', chars: '出场角色', size: '景别', angle: '角度', cam: '运镜', visual: '画面', speaker: '说话人', line: '台词', aliases: '别名', appearance: '外貌', model: '视频模型', title: '剧名' },
+    f: { desc: '描述', descEn: '英文描述', summary: '简介', scene: '场景', props: '道具', chars: '出场角色', size: '景别', angle: '角度', cam: '运镜', visual: '画面', speaker: '说话人', line: '台词', aliases: '别名', appearance: '外貌', era: '时代', genre: '题材', model: '视频模型', title: '剧名' },
     ep: /^###\s*第\s*(\d+)\s*集\s*[：:]?\s*(.*)$/,
     clip: /^####\s*片段\s*(\d+)/,
     shot: /^分镜\s*(\d+)\s*[｜|]\s*(\d+)\s*秒\s*[-–—]\s*(\d+)\s*秒/,
@@ -15,7 +15,7 @@ export const L = {
   },
   en: {
     h: { project: 'Project', chars: 'Characters', scenes: 'Scenes', props: 'Props', skills: 'Skills', eps: 'Episodes' },
-    f: { desc: 'Description', descEn: 'English description', summary: 'Summary', scene: 'Scene', props: 'Props', chars: 'Characters', size: 'Shot size', angle: 'Angle', cam: 'Camera', visual: 'Visual', speaker: 'Speaker', line: 'Line', aliases: 'Aliases', appearance: 'Appearance', model: 'Video model', title: 'Title' },
+    f: { desc: 'Description', descEn: 'English description', summary: 'Summary', scene: 'Scene', props: 'Props', chars: 'Characters', size: 'Shot size', angle: 'Angle', cam: 'Camera', visual: 'Visual', speaker: 'Speaker', line: 'Line', aliases: 'Aliases', appearance: 'Appearance', era: 'Era', genre: 'Genre', model: 'Video model', title: 'Title' },
     ep: /^###\s*Episode\s*(\d+)\s*[：:]?\s*(.*)$/i,
     clip: /^####\s*Clip\s*(\d+)/i,
     shot: /^Shot\s*(\d+)\s*\|\s*(\d+)\s*s\s*[-–—]\s*(\d+)\s*s/i,
@@ -70,7 +70,7 @@ export function parseImport(rawText) {
     }
     if (section === 'scenes' || section === 'props' || section === 'chars') {
       if ((m = /^###\s+(.+)$/.exec(l))) {
-        cur = { name: m[1].trim(), line: ln, desc: '', descEn: '', summary: '', appearance: '', aliases: [] }
+        cur = { name: m[1].trim(), line: ln, desc: '', descEn: '', summary: '', appearance: '', era: '', aliases: [] }
         ;(section === 'scenes' ? scenes : section === 'props' ? propsMap : characters).set(cur.name, cur)
         return
       }
@@ -79,6 +79,7 @@ export function parseImport(rawText) {
         else if (m[1] === V.f.descEn) cur.descEn = m[2]
         else if (m[1] === V.f.summary) cur.summary = m[2]
         else if (m[1] === V.f.appearance) cur.appearance = m[2]
+        else if (m[1] === V.f.era) cur.era = m[2].trim()
         else if (m[1] === V.f.aliases) cur.aliases = m[2].split(/[、,，]\s*/).map((x) => x.trim()).filter(Boolean)
       }
       return
@@ -151,4 +152,58 @@ const PLACE_RE = {
 export function placeHits(visual, lang) {
   const re = lang === 'zh' ? PLACE_RE.zh : PLACE_RE.en
   return [...new Set(String(visual || '').match(re) || [])]
+}
+
+/**
+ * Which way a character faces on screen, read from one shot's visual (0.7.4). ONE definition for lint-import.mjs (L20) and
+ * make-shooting-sheet.mjs (the screen-direction line).
+ *
+ * Two kinds, because they change for different reasons: "body" is where the torso / face points (面朝画右, facing right) and only
+ * a turn changes it; "eye" is only where the gaze goes (望向画外左后方) and legitimately moves from shot to shot, so L20 never
+ * reads it. A phrase is attached to the nearest character name BEFORE it inside the same sentence (split on 。；.;), so
+ * "江晨坐画左面朝画右，周薄森站画右面朝画左" gives two answers; one name with two directions in a shot is dropped as ambiguous.
+ */
+const FACE_RE = {
+  zh: {
+    body: /(?:面朝|面向|朝向|朝)(?:画面|画外|画)?(左|右)/g,
+    eye: /(?:看向|望向|望着|视线(?:投|落|移)?向|目光(?:投|落|移)?向)(?:画面|画外|画)?(左|右)/g,
+  },
+  en: {
+    body: /\b(?:facing|faces|turned|turns)\s+(?:to\s+)?(?:the\s+)?(?:screen[- ])?(left|right)\b/gi,
+    eye: /\b(?:looks?|looking|gazes?|gazing|glances?|glancing)\s+(?:to\s+)?(?:the\s+)?(?:screen[- ])?(left|right)\b/gi,
+  },
+}
+/** A shot that turns somebody around (or moves them across): a changed facing there is not a mistake. */
+export const TURN_RE = {
+  zh: /转身|回身|回头|转头|扭头|侧身|转向|掉头|折返|绕到|绕过|走到.{0,3}(?:另一侧|对面|对侧)|换到/,
+  en: /\b(?:turns?|turning|spins?|swings? around|walks? (?:round|around)|crosses?|switches? sides)\b/i,
+}
+export function buildCharIndex(characters) {
+  const index = []
+  for (const c of characters.values()) for (const n of [c.name, ...c.aliases]) if (n) index.push([n, c.name])
+  return index.sort((a, b) => b[0].length - a[0].length)
+}
+/** @returns {Map<string,string>} canonical character name -> side the visual says (左 / 右, or left / right in English) */
+export function facingsOf(visual, charIndex, lang, kind = 'body') {
+  const out = new Map()
+  const bad = new Set()
+  const src = FACE_RE[lang][kind]
+  for (const sentence of String(visual || '').split(/[。；;]|\.\s/)) {
+    const names = []
+    for (const [alias, canon] of charIndex) {
+      const p = sentence.indexOf(alias)
+      if (p >= 0 && !names.some((n) => n.canon === canon)) names.push({ canon, p })
+    }
+    if (!names.length) continue
+    names.sort((a, b) => a.p - b.p)
+    for (const m of sentence.matchAll(new RegExp(src.source, src.flags))) {
+      const owner = [...names].reverse().find((n) => n.p < m.index)
+      if (!owner) continue
+      const side = m[1].toLowerCase()
+      if (out.has(owner.canon) && out.get(owner.canon) !== side) bad.add(owner.canon)
+      else out.set(owner.canon, side)
+    }
+  }
+  for (const n of bad) out.delete(n)
+  return out
 }
