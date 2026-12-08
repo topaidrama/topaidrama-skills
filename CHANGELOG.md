@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.3 (2026-12-08)
+
+- **L19 (INFO, never gates): the first shot of a clip that opens a new scene, or the first clip in the file, names no position.** L13 only looked at clips continuing the previous clip's scene, so a clip opening a scene with nobody placed was invisible to lint while the shooting sheet printed "（待填）首镜没有方位词" for it. Found on a 3-clip siege file: lint said "no advice", the sheet said one blank, and `make-shooting-sheet --check` exited 1.
+- **Lint and the sheet now share one position test** (`placeHits` in `scripts/lib/import-structure.mjs`; the sheet had its own regex, lint another, and they differed on 画外). `scripts/check.mjs` asserts that the number of clips lint reports as L13 + L19 equals the number of blank blocking lines in the sheet on four fixtures, so the two cannot drift again.
+- **Hand-over rule: every validator warning is fixed or named** ("validate: N warning left: <why>"). An unknown-field warning means that line never reached the model. No new gate: the rules that would have gated on this (sound tag, focal length, unknown-field count) were left out on purpose, because no render has shown the model reads them.
+- **Guides, `picture-quality` §4.7 / §4.8 (new):** several lines by one character each get their own tone in their own shot's visual; sound goes in the visual as a clause (a fixed "; sound: …" tail is allowed as your own convention, the platform does not parse it); a prop that changes state is written in the shot where it changes and again in the next clip's first shot, **never in the prop description** (that text is what the reference image is drawn from). Shooting-sheet guide: a blank blocking line means fix the first shot, the sheet is never imported.
+- Tried and rejected, so nobody tries again: a camera move written as `固定（85mm）` loses the **whole** move (it leaves the controlled vocabulary); a tone in brackets after the line is spoken into the quote and also trips the verbatim check; `焦距：` / `语气：` / `声音：` fields are dropped without a trace in the compiled prompt. The only carrier that reaches the model is the visual.
+- `tests/lint/newscene.zh.md`: `good.zh.md` with the position word taken out of the first shot.
+
 ## 0.7.2 (2026-12-08)
 
 - **Re-exported the validator from the product (`9089a5da`): a `时长：` / `字数：` / `Duration:` line inside a clip or a shot is now reported as an unknown field.** It used to be dropped without a word, because the importer keeps a list of "metadata a model likes to add" (episode count, duration, word count) that it ignores silently; that is right at episode level and wrong inside a shot, where the only duration is the `分镜 N｜a 秒 - b 秒` line. The report is a warning and never blocks an import. Every other unsupported field (focal length, tone, composition, English or bracketed spellings, in any position) was already reported.

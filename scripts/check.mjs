@@ -214,6 +214,22 @@ ${String(e.stdout || e.message)}`)
     if (cross) for (const r of ['L13', 'L18']) if (!rules(cross).has(r)) fail(`lint-import.mjs no longer reports ${r} across an episode break on tests/lint/cross.zh.md`)
     const crossGood = run('cross-good.zh.md')
     if (crossGood && crossGood.findings.length) fail(`lint-import.mjs reports ${crossGood.findings.length} finding(s) on tests/lint/cross-good.zh.md (expected none): ${[...rules(crossGood)].join(', ')}`)
+    // 0.7.3: L19 = the first shot of a clip that opens a new scene (or the first clip of the file) names no position. It is INFO, never gate,
+    // and it must agree with the shooting sheet: every clip lint calls L13 / L19 is exactly a clip the sheet leaves as "（待填）".
+    const newscene = run('newscene.zh.md')
+    if (newscene && !rules(newscene).has('L19')) fail('lint-import.mjs no longer reports L19 on tests/lint/newscene.zh.md')
+    if (newscene && newscene.findings.some((f) => f.gate && f.rule === 'L19')) fail('L19 is a heuristic and must never gate a hand-over')
+    const goodLint = run('good.zh.md')
+    if (goodLint && rules(goodLint).has('L19')) fail('lint-import.mjs reports L19 on tests/lint/good.zh.md (its first shot names a position)')
+    for (const name of ['newscene.zh.md', 'monotone.zh.md', 'cross.zh.md', 'good.zh.md']) {
+      const r = run(name)
+      if (!r) continue
+      const lintBlank = r.findings.filter((f) => f.rule === 'L13' || f.rule === 'L19').length
+      let sheetText = ''
+      try { sheetText = execFileSync(process.execPath, [path.join(base, 'scripts', 'make-shooting-sheet.mjs'), path.join(root, 'tests', 'lint', name), '--stdout'], { stdio: 'pipe' }).toString() } catch { /* reported elsewhere */ }
+      const sheetBlank = (sheetText.match(/（待填）首镜没有方位词/g) || []).length
+      if (lintBlank !== sheetBlank) fail(`lint (L13+L19: ${lintBlank}) and the shooting sheet (blank blocking lines: ${sheetBlank}) disagree on tests/lint/${name}: both must use lib placeHits`)
+    }
     // shooting sheet: derived blocks must be present and correct on the fixtures
     {
       const sheet = path.join(base, 'scripts', 'make-shooting-sheet.mjs')

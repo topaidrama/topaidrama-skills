@@ -24,6 +24,8 @@ The script **derives** the following from the import file; do not copy it by han
 
 The script cannot know these, so they are marked "(to fill)":
 
+> A "(to fill)" on the Blocking line means the first shot names no position — lint rules L13 (same-scene continuation) and L19 (a new scene, or the first clip in the file) report the same test. **Fix the first shot, not only the sheet**: the sheet is never imported, so the model never sees it.
+
 - **Blocking**: who is on which side of the frame, facing which way, how far apart. Example: Shen Yanqiu under the eave at frame left facing right; Old Zhou half a step inside the door facing left; one and a half steps apart. Keep it consistent with the sides written in `Visual`; do not invent a second layout.
 - **Camera side / fixed visible anchor**: which side of the axis the camera sits on, and one or two objects always in view (the bell above the lintel, the threshold stone), as coordinates for continuing and regenerating.
 - **Prohibitions**: what must not appear in this clip's picture or sound (subtitles, watermarks, modern elements, stray background music). Only what is relevant to this clip, not a generic list.

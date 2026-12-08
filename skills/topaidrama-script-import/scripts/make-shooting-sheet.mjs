@@ -24,7 +24,7 @@
  * No dependencies, Node.js 18+.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { keptClauses, parseImport } from './lib/import-structure.mjs'
+import { keptClauses, parseImport, placeHits } from './lib/import-structure.mjs'
 
 const argv = process.argv.slice(2)
 const flag = (n) => argv.includes(n)
@@ -236,10 +236,7 @@ for (const clip of S.clips) {
   out.push(`- ${T.lines(clip.shots.filter((s) => s.text).length, who, sec)}`)
 
   // 5. blocking / camera side / prohibitions: derive what the file already implies, leave a blank only when it does not
-  const PLACE = zh
-    ? /(?:画面)?(?:左后|右后|左前|右前|左侧|右侧|画左|画右|左|右|前|后|居中|中央|门内|门口|墙边|窗前|背对|面向)/g
-    : /(left|right|behind|in front|inside|doorway|centred|centered|corner|facing|turns away)/gi
-  const hits = [...new Set((first?.visual || '').match(PLACE) || [])]
+  const hits = placeHits(first?.visual, zh ? 'zh' : 'en')
   const present = charactersOf(clip)
   const inFirst = present.filter((n) => (first?.visual || '').includes(n))
   const absent = present.filter((n) => !inFirst.includes(n))

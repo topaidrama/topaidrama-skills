@@ -138,3 +138,17 @@ export function keptClauses(text, budget = 28) {
   }
   return out
 }
+
+/**
+ * Position words in a shot's visual (who is on which side). ONE definition for lint-import.mjs (L13 / L19) and
+ * make-shooting-sheet.mjs (the blocking line), so "lint is silent but the sheet says (to fill)" cannot happen.
+ * Returns the distinct matches; empty = the shot names no position.
+ */
+const PLACE_RE = {
+  zh: /(?:画面)?(?:左后|右后|左前|右前|左侧|右侧|画左|画右|画外|左|右|前|后|居中|中央|门内|门口|墙边|窗前|背对|面向)/g,
+  en: /(left|right|behind|in front|inside|doorway|centred|centered|corner|facing|turns away|off.?screen)/gi,
+}
+export function placeHits(visual, lang) {
+  const re = lang === 'zh' ? PLACE_RE.zh : PLACE_RE.en
+  return [...new Set(String(visual || '').match(re) || [])]
+}

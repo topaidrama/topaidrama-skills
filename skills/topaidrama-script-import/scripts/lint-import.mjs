@@ -28,10 +28,13 @@
  *   L17 an abstract expression label in a visual ("calm face", "complex look") that a video model cannot render,
  *   L18 two adjacent clips in one scene whose seam shares no concrete element (clips are independent video tasks, so a
  *   first shot that starts from nothing can only hard-cut).
+ * L19 (0.7.3, INFO, never gate): the first shot of a clip that opens a new scene (or the first clip of the file) names no
+ *   position. L13 covers the same-scene case; together they flag exactly the clips for which make-shooting-sheet.mjs leaves the
+ *   blocking line as "(to fill)" (both use placeHits from lib/import-structure.mjs, and scripts/check.mjs holds them equal).
  */
 import { readFileSync } from 'node:fs'
 
-import { keptClauses, parseImport } from './lib/import-structure.mjs'
+import { keptClauses, parseImport, placeHits } from './lib/import-structure.mjs'
 
 const CLOSEUPS = new Set(['特写', '大特写', 'close-up', 'extreme close-up', 'close up', 'extreme close up'])
 const STATIC = new Set(['固定', 'static', 'fixed', 'locked', 'locked-off'])
@@ -43,8 +46,6 @@ const stripSpeed = (s) => s.trim().replace(/^(慢|快)/, '').replace(/^(slow|fas
 const FLAT_ANGLE = /平视|eye.?level/i
 const BODY_ZH = /眼|目光|视线|睫毛|眉|脸|嘴角|唇|下颌|喉|颈|肩|背|手|指|腕|膝|脚|呼吸|额|太阳穴|鼻/
 const BODY_EN = /eye|gaze|glance|brow|lip|jaw|throat|neck|shoulder|back|hand|finger|wrist|knee|foot|feet|breath|forehead|nose|face/i
-const PLACE_ZH = /左|右|前|后|门内|门口|居中|中央|墙边|窗前|背对|面向|画外/
-const PLACE_EN = /left|right|front|behind|inside|doorway|centred|centered|corner|facing|turns away|off.?screen/i
 // L15: a shot that names something audible. The model generates audio natively, so this is the only place sound is
 // written down at all; an unmentioned sound is a silent shot.
 const SOUND_ZH = /声|响|吱|嗡|哗|滴|闷|脆|余音|回音/
@@ -182,6 +183,10 @@ T.abstractFace = {
   zh: (list) => `分镜 ${list.map((x) => x.n + '「' + x.hit + '」').join('、')} 用了抽象的神态标签：视频模型渲染不了「复杂」「平静」「凌厉」，只能渲染可见的东西——眼睑、视线去向、下颌、喉结、手指。把标签换成一个能看见的动作，例如「神色复杂」→「视线从琴移到他的手，下颌收紧一下又松开」。`,
   en: (list) => `Shot ${list.map((x) => x.n + ' "' + x.hit + '"').join(', ')} use an abstract expression label. A video model cannot render "complex" or "calm"; it can render an eyelid, a gaze direction, a jaw, a throat, fingers. Replace the label with something visible, e.g. "complex look" → "her gaze moves from the zither to his hand, her jaw tightens, then loosens".`,
 }
+T.openingNoPlaceNewScene = {
+  zh: (ep, n, sc) => `第${ep}集片段${n}（${sc || '首个片段'}）是新开的场景，但首镜画面里没有站位（没有「左/右/前/后/门内/居中/背对」这类方位词）：没有上一片段可以对位，首镜不写站位，模型就自己安排谁站哪——人物从第一镜起站在哪都由模型决定，后面各镜也无从承接。首镜补一句「谁在哪侧、朝向谁」即可。拍摄单的站位栏也会因此留「（待填）」。`,
+  en: (ep, n, sc) => `Episode ${ep} clip ${n} (${sc || 'first clip'}) opens a new scene, but its first shot names no position (no left/right/behind/in front/inside/centred/facing). There is no previous clip to match, so without a position the model decides who stands where, and every later shot inherits that guess. One clause in the first shot is enough; the shooting sheet's blocking line stays "(to fill)" until you add it.`,
+}
 T.seamNoCarry = {
   zh: (ep, n, sc) => `第${ep}集片段${n}与上一片段同在「${sc}」，但首镜画面与上一片段末镜没有任何共同的具体元素：片段是各自独立的视频任务，首镜凭空起手，接缝就只能硬切。让首镜带上末镜的一个元素——同一件物件（铜印）、同一个形状（缺口、水纹）、同一种声音（铜铃、弦颤）或同一个动作的延续。注意首镜还要写站位（L13）。`,
   en: (ep, n, sc) => `Episode ${ep} clip ${n} continues scene "${sc}" from the previous clip, but its first shot shares no concrete element with the previous clip's last shot. Clips are independent video tasks, so a first shot that starts from nothing can only hard-cut. Carry one element across the seam: the same object, the same shape (a notch, a ripple), the same sound (a bell, a string humming) or the continuation of the same movement. The first shot should also state blocking (L13).`,
@@ -209,6 +214,7 @@ const RULE = {
   fightNoForce: ['L16', '打戏缺受力', 'fight without a receiving body'],
   abstractFace: ['L17', '抽象神态标签', 'abstract expression label'],
   seamNoCarry: ['L18', '片段接缝无承接元素', 'clip seam carries nothing'],
+  openingNoPlaceNewScene: ['L19', '新场景片段首镜缺站位', 'new-scene clip opening without blocking'],
 }
 
 // ---------------------------------------------------------------- rules
@@ -266,7 +272,6 @@ const tokenDf = new Map()
 for (const c of clips) for (const s of c.shots) for (const g of rawTokens(s.visual)) tokenDf.set(g, (tokenDf.get(g) || 0) + 1)
 const carryTokens = (visual) => new Set([...rawTokens(visual)].filter((g) => (tokenDf.get(g) || 0) <= 3))
 const BODY = fileLang === 'zh' ? BODY_ZH : BODY_EN
-const PLACE = fileLang === 'zh' ? PLACE_ZH : PLACE_EN
 const SOUND = fileLang === 'zh' ? SOUND_ZH : SOUND_EN
 for (const c of clips) {
   const here = c.scene
@@ -283,13 +288,19 @@ for (const c of clips) {
   // re-state blocking in its first shot and carry one element across the seam: no tail-frame hand-off.
   if (prevClip && here && prevClip.scene === here) {
     const f = c.shots[0]
-    if (f && f.visual && !PLACE.test(f.visual)) add('clipOpeningNoPlace', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
+    if (f && f.visual && !placeHits(f.visual, fileLang).length) add('clipOpeningNoPlace', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
     const last = prevClip.shots[prevClip.shots.length - 1]
     if (f && f.visual && last && last.visual) {
       const a = carryTokens(last.visual)
       const b = carryTokens(f.visual)
       if (![...a].some((g) => b.has(g))) add('seamNoCarry', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
     }
+  }
+  else {
+    // L19 (0.7.3): the first clip of a file, or one that opens a new scene, has no previous clip to be matched against, but its first shot
+    // still has to place the people: with no position the model arranges them itself, and the shooting sheet's blocking line stays "(to fill)".
+    const f = c.shots[0]
+    if (f && f.visual && !placeHits(f.visual, fileLang).length) add('openingNoPlaceNewScene', 'INFO', f.visualLine, whereClip(c), c.ep, c.n, here)
   }
   prevClip = c
   for (const s of c.shots) {
