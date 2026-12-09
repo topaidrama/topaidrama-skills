@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.6 (2026-12-09)
+
+From a side-by-side of the same 30-second office scene against a director-grade third-party skill (per-shot focal length and a motive tag; two 3-shot / 15-second segments instead of one 6-shot / 30-second clip). What carries over, and what does not.
+
+- **Shooting sheet: a per-shot design table (lens reference + motive draft).** One row per shot: size / angle / move, a lens reference read off the size, a motive read off the move (the template's own wording: push closes in, pull reveals or isolates, static holds). Derived, so it adds no "(to fill)" and does not touch `--check`. It is for the person designing the shot: a focal-length field and a reason field are both dropped on import (0.7.3 / 0.7.4), so the table says plainly that the model cannot see it and that the way to reach the model is an effect word ("shallow depth of field") in the shot's visual, not a millimetre number.
+- **L22 (INFO, never gate): a clip with 5+ shots.** One clip is one generation, so one bad cut re-runs all of them. Same threshold as the sheet's "re-run price" line, now visible at lint time. A single long take or one unbroken fight is exempt in spirit (the message says to ignore it); there is still **no hard cap** on shots per clip. `tests/lint/dense.zh.md` (one 12-shot clip, built for L14 / L15) now reports L22 and nothing else; `good.zh.md` (4 shots) must not.
+- **Not done, on purpose:**
+  - **Seam shot-size rule** (the last shot of one segment and the first of the next may differ by at most N size steps). It is the opposite of the jump-cut rule most editors follow, and in a clip with no tail-frame hand-off the seam is a hard cut either way; nothing has shown that a size jump there costs a render. Needs a real A/B first.
+  - **Lowering the product's 12-shot clip cap.** That number is an output budget for phase 1, not a measurement of how many cuts a video model obeys; the claim "2.5 follows 3 shots better than 6" is experience, not data. Run the same scene as 6-shot / 30 s and 2 × 3-shot / 15 s, three renders each, before changing it.
+  - **Focal length or motive as an import field or controlled-vocabulary word.** Same reasons as 0.7.3 / 0.7.4.
+- `make-shooting-sheet` is now version 3, `lint-import` 4. `scripts/check.mjs` asserts the table on three fixtures, that it follows size and move, L22 on a 12-shot clip, and its absence on a 4-shot clip.
+
 ## 0.7.5 (2026-12-08)
 
 Five things a Seedance 2.5 user hits before the first render, taken from the same six-shot side-by-side that produced 0.7.4 (a third-party finished script as the benchmark). Two of them are defects in the tools themselves.

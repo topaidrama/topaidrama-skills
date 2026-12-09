@@ -31,7 +31,7 @@ import { buildCharIndex, facingsOf, keptClauses, parseImport, placeHits } from '
 const argv = process.argv.slice(2)
 const flag = (n) => argv.includes(n)
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined }
-if (flag('--version')) { console.log('make-shooting-sheet 2'); process.exit(0) }
+if (flag('--version')) { console.log('make-shooting-sheet 3'); process.exit(0) }
 const file = argv.find((a, i) => !a.startsWith('--') && !['--out', '--lang', '--ref-limit', '--check'].includes(argv[i - 1]))
 if (!file && !flag('--check')) {
   console.error('Usage: node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--force] [--lang zh|en] [--ref-limit N]')
@@ -154,6 +154,9 @@ const T = zh
       blocking: '站位（谁在画面哪侧、朝向、间距）',
       side: '机位侧 / 固定可见锚',
       ban: '禁项（画面、音频）',
+      lensTitle: '镜头设计（焦段建议 / 动机草稿）',
+      lensNote: '按景别与运镜词推出的**草稿**，给设计镜头的人看，**不进导入、模型看不到**（焦段字段与运镜理由字段导入时都会被丢掉）。要让模型照做，把「浅景深」「背景压缩」这类效果词写进该镜画面，别写毫米数。',
+      lensHead: '| 镜 | 景别 / 角度 / 运镜 | 焦段参考 | 动机草稿（按运镜词推定，改成本镜自己的理由） |\n| --- | --- | --- | --- |',
       camWhy: '运镜理由（动的为什么动、固定的为什么不动，一句话）',
       axis: '轴线（两人连线，镜头只在它的一侧）',
       facing: '屏幕方向（各自朝哪边）',
@@ -202,6 +205,9 @@ const T = zh
       blocking: 'Blocking (who is on which side, facing, spacing)',
       side: 'Camera side / fixed visible anchor',
       ban: 'Prohibitions (picture, audio)',
+      lensTitle: 'Shot design (lens suggestion / motive draft)',
+      lensNote: 'A **draft** read off each shot\'s size and move, for the person designing the shots. **Never imported, the model cannot see it** (a focal-length field and a reason field are both dropped on import). To make the model follow, write an effect ("shallow depth of field", "compressed background") into that shot\'s visual, not a millimetre number.',
+      lensHead: '| Shot | Size / angle / move | Lens reference | Motive draft (read off the move; rewrite it as this shot\'s own reason) |\n| --- | --- | --- | --- |',
       camWhy: 'Camera reason (one line: why the moving shots move, or why the clip holds still)',
       offscreenNote: (names) => `never on screen, takes no reference image: ${names.join(', ')}`,
       rerun: (k, sec) => `one generation cuts ${k} shots across ${sec} s: one bad shot and the whole clip is re-run. Split to <=3 shots per clip to shrink the re-run`,
@@ -225,6 +231,22 @@ const T = zh
       eraUnknown: 'neither the genre nor the characters declare an era, so no era prohibition was added',
       shot: (n) => `shot ${n}`,
     }
+
+// Lens reference (35 mm-equivalent) by shot size, and the stock motive of each move (the template's own wording: push = close in on
+// feeling or information, pull = reveal the room or isolate a person, follow = travel with them, pan = a glance). A design aid only.
+const LENS = [
+  [/大远景|extreme long/i, '24mm'], [/中全景|medium long/i, '35mm'], [/远景|long shot/i, '24mm'], [/全景|wide/i, '28–35mm'],
+  [/大特写|extreme close/i, '85mm+（微距感）'], [/特写|close-?up/i, '85mm'], [/近景|medium close/i, '50–85mm'], [/中景|medium/i, '35–50mm'],
+]
+const lensOf = (size) => (LENS.find(([re]) => re.test(size || '')) || [])[1] || ''
+const MOTIVE = zh
+  ? [[/变焦对焦|rack/i, '把注意力从一处转到另一处'], [/变焦推|zoom in/i, '逼近，不动机位'], [/变焦拉|zoom out/i, '拉开，不动机位'], [/俯仰摇|tilt/i, '视线上下转移'],
+     [/推|dolly in/i, '逼近情绪或信息'], [/拉|dolly out/i, '揭示环境，或让人物孤立'], [/跟随|follow/i, '跟着人物位移'], [/摇|pan/i, '视线转移'],
+     [/横移|dolly left/i, '平移带出新的人或物'], [/手持|handheld/i, '不稳、纪实感'], [/环绕|orbit|弧形|arc/i, '绕着主体，给压力或仪式感'], [/固定|static/i, '稳住，让表情和台词自己说话']]
+  : [[/rack/i, 'move attention from one thing to another'], [/zoom in/i, 'close in without moving the camera'], [/zoom out/i, 'open out without moving the camera'], [/tilt/i, 'a glance up or down'],
+     [/dolly in|push/i, 'close in on feeling or information'], [/dolly out|pull/i, 'reveal the room, or isolate a person'], [/follow/i, 'travel with the person'], [/pan/i, 'a glance'],
+     [/dolly left|truck/i, 'slide to bring in a new person or object'], [/handheld/i, 'unsteady, documentary'], [/orbit|arc/i, 'circle the subject for pressure or ceremony'], [/static|fixed/i, 'hold, let the face and the line speak']]
+const motiveOf = (cam) => (MOTIVE.find(([re]) => re.test(cam || '')) || [])[1] || (cam ? '' : zh ? '稳住，让表情和台词自己说话' : 'hold, let the face and the line speak')
 
 const out = []
 out.push(T.title(S.project[S.V.f.title]))
@@ -293,6 +315,15 @@ for (const clip of S.clips) {
   // 4. camera sequence and dialogue
   const camSeq = clip.shots.map((s) => stripSpeed(s.cam || '') || (zh ? '固定' : 'static'))
   out.push(`- **${T.cams}**：${camSeq.join(' → ')}${camSeq.every((c) => STATIC.has(c)) ? (zh ? '（全程固定）' : ' (all static)') : ''}`)
+  // 0.7.6: per-shot lens + motive DRAFT, derived from the size and move already in the file. For the person designing the shot;
+  // the importer drops a focal-length or reason field (0.7.3 / 0.7.4), so none of this reaches the model, and it adds no blank.
+  out.push(`- **${T.lensTitle}**${zh ? '：' : ': '}${T.lensNote}`)
+  out.push('')
+  out.push(T.lensHead)
+  clip.shots.forEach((s) => {
+    out.push(`| ${s.n} | ${[s.size, s.angle, stripSpeed(s.cam || '')].filter(Boolean).join(' / ') || '—'} | ${lensOf(s.size) || '—'} | ${motiveOf(s.cam) || '—'} |`)
+  })
+  out.push('')
   out.push(`- **${T.camWhy}**${zh ? '：（待填）' : ': (to fill)'}`)
   // 0.7.5: the one line that closes the "I cannot see what the model receives" gap: paste the compiled prompt back.
   out.push(`- **${T.realPrompt}**${zh ? '：（待填）' : ': (to fill)'}`)

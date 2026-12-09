@@ -198,7 +198,12 @@ ${String(e.stdout || e.message)}`)
     if (monoLint) for (const r of ['L10', 'L11', 'L12', 'L13', 'L14', 'L15']) if (!rules(monoLint).has(r)) fail(`lint-import.mjs no longer reports ${r} on tests/lint/monotone.zh.md`)
     // ...and the opposite direction: a file that spends the budget, names sound and holds the band must stay clean
     const dense = run('dense.zh.md')
-    if (dense && dense.findings.length) fail(`lint-import.mjs reports ${dense.findings.length} finding(s) on tests/lint/dense.zh.md (expected none): ${[...rules(dense)].join(', ')}`)
+    // 0.7.6: dense.zh.md is one 12-shot clip (it exists to feed L14 / L15), so L22 (re-run radius) rightly speaks on it; nothing else may.
+    if (dense && dense.findings.some((f) => f.rule !== 'L22')) fail(`lint-import.mjs reports findings other than L22 on tests/lint/dense.zh.md (expected none): ${[...rules(dense)].join(', ')}`)
+    if (dense && !rules(dense).has('L22')) fail('lint-import.mjs no longer reports L22 on a 12-shot clip (tests/lint/dense.zh.md)')
+    // ...and a 4-shot clip (good.zh.md) must stay free of it: the threshold is 5 shots, not 4
+    const goodL = run('good.zh.md')
+    if (goodL && rules(goodL).has('L22')) fail('lint-import.mjs reports L22 on a 4-shot clip (tests/lint/good.zh.md, threshold too eager)')
     // L16–L18 (0.7.0): a fight that never says who takes the blow, abstract expression labels, a clip seam that carries nothing —
     // and the rewritten twin of the same scene, which must stay free of all three
     const combat = run('combat.zh.md')
@@ -298,6 +303,13 @@ ${String(e.stdout || e.message)}`)
           const blocks = text.split(/\n(?=## )/).slice(1)
           if (blocks.some((blk) => !/实际提示词[^\n]*：（待填）/.test(blk))) fail(`make-shooting-sheet.mjs: a clip block on tests/lint/${name} has no compiled-prompt blank`)
         }
+        // 0.7.6: every clip block carries the per-shot lens / motive draft table (one row per shot, no new blank), and it reads the
+        // move: a push gets the "close in" motive, a medium close-up gets a 50-85mm reference.
+        for (const [name, text] of [['good.zh.md', g], ['monotone.zh.md', mono], ['axis.zh.md', ax]]) {
+          const blocks = text.split(/\n(?=## )/).slice(1)
+          if (blocks.some((blk) => !blk.includes('镜头设计（焦段建议 / 动机草稿）') || !blk.includes('| 镜 | 景别 / 角度 / 运镜 | 焦段参考 |'))) fail(`make-shooting-sheet.mjs: a clip block on tests/lint/${name} has no lens / motive table`)
+        }
+        if (!ax.includes('| 4 | 中景 / 平视 / 推 | 35–50mm | 逼近情绪或信息 |') || !ax.includes('| 2 | 近景 / 仰拍 / 固定 | 50–85mm |')) fail('make-shooting-sheet.mjs lens / motive draft no longer follows the shot size and move (tests/lint/axis.zh.md)')
         // every clip block carries the camera-reason line, as a blank to fill
         for (const [name, text] of [['good.zh.md', g], ['monotone.zh.md', mono], ['axis.zh.md', ax]]) {
           const blocks = text.split(/\n(?=## )/).slice(1)

@@ -33,6 +33,8 @@
  *   blocking line as "(to fill)" (both use placeHits from lib/import-structure.mjs, and scripts/check.mjs holds them equal).
  * L20 (0.7.4, INFO, never gate): the same character is written facing left in one shot and right in another of the same clip,
  *   with no turn in between (the 180-degree rule: reverse shots swap screen POSITION, never FACING). Body facing only; eye-lines move on purpose.
+ * L22 (0.7.6, INFO, never gate): a clip with 5+ shots. One clip is one generation, so a single bad cut re-runs the whole thing.
+ *   The same threshold as the "re-run price" line on the shooting sheet; split to 2–3 shots per clip where the scene allows.
  */
 import { readFileSync } from 'node:fs'
 
@@ -81,7 +83,7 @@ const MATERIALS_EN = ['flagstone', 'cobblestone', 'floor tile', 'square tile', '
 const argv = process.argv.slice(2)
 const flag = (n) => argv.includes(n)
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined }
-if (flag('--version')) { console.log('lint-import 3'); process.exit(0) }
+if (flag('--version')) { console.log('lint-import 4'); process.exit(0) }
 const file = argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--lang')
 if (!file) {
   console.error('Usage: node lint-import.mjs <file|-> [--lang en|zh] [--json] [--strict] [--gate] | --version')
@@ -201,7 +203,12 @@ T.voiceOffscreen = {
   zh: (list) => `${list.map((x) => `「${x.name}」在分镜${x.n}`).join('；')}有台词，但这一镜的画面里没有这个人：模型看不到一张能说话的嘴，只能自己造一张（或给画面里的手配口型）。若本来就是画外音（电话、扬声器、内心独白），在画面里写明「只闻其声，画面里没有人脸」；若这个人该在画面里，就把他写进这一镜，或改由在场的人说。`,
   en: (list) => `${list.map((x) => `"${x.name}" speaks in shot ${x.n}`).join('; ')}, but that character is not in the shot's visual: the model sees no mouth to speak with, so it invents one (or lip-syncs a hand). If it is voice-over on purpose (phone, speaker, inner monologue), say so in the visual ("voice only, no face in frame"); if the character belongs in the shot, write them in, or give the line to someone on camera.`,
 }
+T.rerunRadius = {
+  zh: (k, sec) => `这一片段一次生成要切 ${k} 刀、跨 ${sec} 秒：只要有一刀不对（轴反了、构图退回第一镜、人物动作串了），整段连同已经对的几刀一起重跑。能拆就拆成一段 2–3 镜；对话戏最脆，两人隔桌来回看的片段尤其要拆。拆不开的（一镜到底的长镜头、一气呵成的打斗）不算问题，忽略即可。`,
+  en: (k, sec) => `One generation of this clip cuts ${k} shots across ${sec} s: when any one is wrong (axis flipped, framing falls back to the first shot, actions bleed together), the whole clip is re-run, including the shots that were right. Split into 2–3 shots per clip where you can; dialogue is the most fragile, a back-and-forth across a table above all. A clip that cannot be split (one long take, one unbroken fight) is not a problem, ignore this.`,
+}
 const RULE = {
+  rerunRadius: ['L22', '片段镜数偏多（返工半径）', 'many shots in one clip (re-run radius)'],
   thin: ['L01', '画面过薄', 'thin visual'],
   closeupMove: ['L02', '特写不固定', 'moving close-up'],
   staticHeavy: ['L03', '固定镜过多', 'too many static shots'],
@@ -391,6 +398,9 @@ for (const c of clips) {
     }
     if (off.length) add('voiceOffscreen', 'INFO', c.line, whereClip(c), off.slice(0, 3))
   }
+  // L22 (0.7.6): one clip = one generation, so every cut in it is re-run together. 5+ shots is where a single bad cut gets expensive.
+  // INFO only: a single take or an unbroken fight is legitimate, and the product's own cap (12) is an output budget, not a render limit.
+  if (c.shots.length >= 5) add('rerunRadius', 'INFO', c.line, whereClip(c), c.shots.length, c.shots[c.shots.length - 1].end)
   if (faceHits.length) add('abstractFace', 'INFO', c.line, whereClip(c), faceHits.slice(0, 4))
   if (noBody.length) add('dialogueNoBody', 'INFO', c.line, whereClip(c), noBody)
   if (thinShots.length) add('thin', 'WARN', thinShots[0].line, whereClip(c), thinShots, THIN_MIN)
