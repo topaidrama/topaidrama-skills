@@ -32,14 +32,14 @@ const argv = process.argv.slice(2)
 const flag = (n) => argv.includes(n)
 const opt = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined }
 if (flag('--version')) { console.log('make-shooting-sheet 2'); process.exit(0) }
-const file = argv.find((a, i) => !a.startsWith('--') && !['--out', '--lang', '--ref-limit'].includes(argv[i - 1]))
-if (!file) {
+const file = argv.find((a, i) => !a.startsWith('--') && !['--out', '--lang', '--ref-limit', '--check'].includes(argv[i - 1]))
+if (!file && !flag('--check')) {
   console.error('Usage: node make-shooting-sheet.mjs <import-file> [--out <file>|--stdout] [--force] [--lang zh|en] [--ref-limit N]')
   console.error('       node make-shooting-sheet.mjs --check <sheet-file>')
   process.exit(2)
 }
 let text
-try {
+if (!flag('--check')) try {
   text = readFileSync(file, 'utf8')
 } catch (e) {
   console.error(`cannot read ${file}: ${e.message}`)
@@ -48,6 +48,21 @@ try {
 
 // --check <sheet>: the hand-over gate for a shooting sheet. Exit 1 while any clip still has a "(to fill)" blank.
 if (flag('--check')) {
+  // 0.7.5: read the sheet from the argument that follows --check. It used to fall back to the first positional argument, so
+  // `make-shooting-sheet.mjs <import> --check <sheet>` silently checked the IMPORT file: no blanks there, so it printed
+  // "complete" and exited 0 on a sheet that still had blanks.
+  const ci = argv.indexOf('--check')
+  const sheetPath = argv[ci + 1]
+  if (!sheetPath || sheetPath.startsWith('--')) {
+    console.error('Usage: node make-shooting-sheet.mjs --check <sheet-file>')
+    process.exit(2)
+  }
+  try {
+    text = readFileSync(sheetPath, 'utf8')
+  } catch (e) {
+    console.error(`cannot read ${sheetPath}: ${e.message}`)
+    process.exit(2)
+  }
   const BLANK = /[（(](待填|to fill)[）)]/g
   const blocks = text.split(/\n(?=## )/).slice(1)
   const open = blocks.map((b) => ({ head: (b.split('\n')[0] || '').replace(/^##\s*/, ''), n: (b.match(BLANK) || []).length })).filter((x) => x.n > 0)
@@ -154,6 +169,9 @@ const T = zh
       banDup: (names) => `禁重复出现的「${names.join('」「')}」（同一时刻只有一件）`,
       banAudio: '音频：禁 BGM、禁罐头音效',
       banNote: (why) => `（${why}；按项目改）`,
+      offscreenNote: (names) => `不出镜、不占参考图：${names.join('、')}`,
+      rerun: (k, sec) => `一次生成里切 ${k} 刀、跨 ${sec} 秒：哪一刀不对，整段就重跑。想压返工就把片段拆到 ≤3 镜一段`,
+      realPrompt: '实际提示词（投喂前从产品片段页复制回来对一遍：这一步能看出「运镜」「禁项」到底有没有进模型；只交文字稿就写「未投喂」）',
       eraAncient: (basis) => `年代依据：${basis}，古装向，所以加「禁现代物件」`,
       eraModern: (basis) => `年代依据：${basis}，现代或未来，所以**不加**「禁现代物件」，本片里的现代物件是合法内容`,
       eraUnknown: '题材与角色时代都没声明年代，所以没加年代类禁项',
@@ -185,6 +203,9 @@ const T = zh
       side: 'Camera side / fixed visible anchor',
       ban: 'Prohibitions (picture, audio)',
       camWhy: 'Camera reason (one line: why the moving shots move, or why the clip holds still)',
+      offscreenNote: (names) => `never on screen, takes no reference image: ${names.join(', ')}`,
+      rerun: (k, sec) => `one generation cuts ${k} shots across ${sec} s: one bad shot and the whole clip is re-run. Split to <=3 shots per clip to shrink the re-run`,
+      realPrompt: 'Compiled prompt (paste it back from the product clip page before generating: this is how you see whether the camera move and the prohibitions actually reached the model; write "not generated" if only the text is handed over)',
       axis: 'Axis (the line between two people; the camera stays on one side)',
       facing: 'Screen direction (which way each one faces)',
       axisOf: (names) => names.join(' <-> '),
@@ -217,6 +238,8 @@ for (const clip of S.clips) {
   out.push('')
   out.push(T.clip(clip.ep, clip.n, clip.scene, sec, clip.shots.length))
   out.push('')
+  // 0.7.5: the re-run price of one generation. A clip is generated whole, so every cut in it is re-run together.
+  if (clip.shots.length >= 5 || sec >= 25) out.push(`- **${zh ? '重跑代价' : 'Re-run price'}**${zh ? '：' : ': '}${T.rerun(clip.shots.length, sec)}`)
 
   // 1. scene light, verbatim
   const sc = S.scenes.get(clip.scene)
@@ -226,8 +249,16 @@ for (const clip of S.clips) {
   // 2. reference images (estimate): characters > scene > props, cut from the tail at the limit
   const chars = charactersOf(clip)
   const props = propsOf(clip)
+  // 0.7.5: a character the file itself says never appears ("不出镜、只在扬声器里出声") cannot get a reference image that
+  // shows a face: the slot is wasted, and the image may even pull an invented face into the frame.
+  const OFFSCREEN = /不出镜|只出声|不露脸|画外音|不出场|只闻其声|off-?screen|voice[- ]only|never on screen/i
+  const offChars = chars.filter((n) => {
+    const c = S.characters.get(n)
+    return [c?.appearance, c?.summary, c?.desc].some((t) => OFFSCREEN.test(t || ''))
+  })
+  const onScreen = chars.filter((n) => !offChars.includes(n))
   const rows = [
-    ...chars.map((n) => ({ kind: T.kChar, name: n, keep: keptClauses(S.characters.get(n)?.appearance, KEEP_BUDGET).join(zh ? '、' : ', ') })),
+    ...onScreen.map((n) => ({ kind: T.kChar, name: n, keep: keptClauses(S.characters.get(n)?.appearance, KEEP_BUDGET).join(zh ? '、' : ', ') })),
     ...(clip.scene && sc ? [{ kind: T.kScene, name: clip.scene, keep: keptClauses(sc.summary, KEEP_BUDGET).join(zh ? '、' : ', ') }] : []),
     ...props.map((n) => ({ kind: T.kProp, name: n, keep: keptClauses(S.propsMap.get(n)?.summary, KEEP_BUDGET).join(zh ? '、' : ', ') })),
   ]
@@ -239,6 +270,7 @@ for (const clip of S.clips) {
   kept.forEach((r, i) => out.push(`| ${i + 1} | ${r.kind} | ${r.name} | ${r.keep || '—'} |`))
   out.push('')
   const notes = []
+  if (offChars.length) notes.push(T.offscreenNote(offChars))
   if (dropped.length) notes.push(T.dropped(dropped.map((r) => r.name)))
   const declaredChars = clip.characters.filter((c) => !chars.includes(S.characters.get(c)?.name ?? c) && !chars.some((n) => S.characters.get(n)?.aliases.includes(c)))
   const declaredProps = clip.props.filter((p) => !props.includes(p))
@@ -262,6 +294,8 @@ for (const clip of S.clips) {
   const camSeq = clip.shots.map((s) => stripSpeed(s.cam || '') || (zh ? '固定' : 'static'))
   out.push(`- **${T.cams}**：${camSeq.join(' → ')}${camSeq.every((c) => STATIC.has(c)) ? (zh ? '（全程固定）' : ' (all static)') : ''}`)
   out.push(`- **${T.camWhy}**${zh ? '：（待填）' : ': (to fill)'}`)
+  // 0.7.5: the one line that closes the "I cannot see what the model receives" gap: paste the compiled prompt back.
+  out.push(`- **${T.realPrompt}**${zh ? '：（待填）' : ': (to fill)'}`)
   const who = [...new Set(clip.shots.filter((s) => s.text).map((s) => s.speaker))]
   out.push(`- ${T.lines(clip.shots.filter((s) => s.text).length, who, sec)}`)
 
@@ -302,7 +336,8 @@ for (const clip of S.clips) {
   const dup = props.slice(0, 3)
   const picture = [T.banPic.replace(/^[^：:]+[：:]\s*/, ''), ...(era === 'ancient' ? [T.banAncient] : []), ...(dup.length ? [T.banDup(dup)] : [])].join(zh ? '、' : ', ')
   const why = era === 'ancient' ? T.eraAncient(basis) : era === 'modern' ? T.eraModern(basis) : T.eraUnknown
-  out.push(`- **${T.ban}**：${zh ? '画面：' : 'Picture: '}${picture}${zh ? '；' : '; '}${T.banAudio}${T.banNote(why)}`)
+  const whyNote = zh ? `（${why}）` : ` (${why})`
+  out.push(`- **${T.ban}**：${zh ? '画面：' : 'Picture: '}${picture}${whyNote}${zh ? '；' : '; '}${T.banAudio}`)
   prev = clip
 }
 out.push('')

@@ -19,7 +19,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const errors = []
@@ -228,6 +228,28 @@ ${String(e.stdout || e.message)}`)
     const axisFlip = run('axis-flip.zh.md')
     if (axisFlip && axisFlip.findings.filter((f) => f.rule === 'L20').length !== 1) fail('lint-import.mjs must report exactly one L20 on tests/lint/axis-flip.zh.md')
     if (axisFlip && axisFlip.findings.some((f) => f.gate && f.rule === 'L20')) fail('L20 is a heuristic and must never gate a hand-over')
+    // 0.7.5: L21 = a line spoken by someone the shot's visual never names (a mouth the model cannot see). INFO, never gate;
+    // 内心 / 旁白 / VO exempt; the clean fixtures must stay free of it.
+    const voice = run('voiceoff.zh.md')
+    if (voice && !rules(voice).has('L21')) fail('lint-import.mjs no longer reports L21 on tests/lint/voiceoff.zh.md (a line from a character not in the shot)')
+    if (voice && voice.findings.some((f) => f.gate && f.rule === 'L21')) fail('L21 is a heuristic and must never gate a hand-over')
+    for (const name of ['good.zh.md', 'dense.zh.md', 'cross-good.zh.md', 'combat-good.zh.md']) {
+      const r = run(name)
+      if (r && rules(r).has('L21')) fail(`lint-import.mjs reports L21 on tests/lint/${name} (every speaking character there is in the shot)`)
+    }
+    // 0.7.5: placeHits must not read a body part as a position ("右手死攥杯子" places nobody), or L19 stays silent on a
+    // first shot that is purely a hand — the case that started the rule.
+    {
+      try {
+        const lib = await import(pathToFileURL(path.join(base, 'scripts', 'lib', 'import-structure.mjs')).href)
+        const bodyOnly = lib.placeHits('右手死攥玻璃泡茶杯，后颈一寸寸绷紧；眉骨压得很低', 'zh')
+        if (bodyOnly.length) fail(`lib placeHits reads a body part as a position: ${JSON.stringify(bodyOnly)}`)
+        if (!lib.placeHits('画左窗光扫过桌面，门在画右', 'zh').includes('画左')) fail('lib placeHits no longer sees a real position word (画左)')
+        if (!lib.placeHits('右后风灯硬光', 'zh').includes('右后')) fail('lib placeHits no longer sees a compound position word (右后)')
+      } catch (e) {
+        fail(`lib/import-structure.mjs placeHits probe failed: ${String(e.message || e)}`)
+      }
+    }
     for (const name of ['newscene.zh.md', 'monotone.zh.md', 'cross.zh.md', 'good.zh.md']) {
       const r = run(name)
       if (!r) continue
@@ -260,9 +282,22 @@ ${String(e.stdout || e.message)}`)
         // objects" on a modern drama, where the laptop and the glass on the desk are the content.
         if (!g.includes('禁现代物件') || !g.includes('古装向')) fail('make-shooting-sheet.mjs must add "no modern objects" on an ancient-era file (tests/lint/good.zh.md)')
         if (mono.includes('禁现代物件（')) fail('make-shooting-sheet.mjs adds "no modern objects" on a modern-era file (tests/lint/monotone.zh.md)')
+        // 0.7.5: a character the file says never appears takes no reference image (the slot is wasted, and a generated face
+        // can be pulled into frame); the sheet names what it skipped instead.
+        const vo = gen('voiceoff.zh.md')
+        if (vo.includes('| 角色 | 老周 |')) fail('make-shooting-sheet.mjs gives a reference image to a character marked 不出镜 (tests/lint/voiceoff.zh.md)')
+        if (!vo.includes('不出镜、不占参考图：老周')) fail('make-shooting-sheet.mjs no longer names the off-screen character whose reference slot it skipped')
         const ax = gen('axis.zh.md')
         for (const needle of ['轴线（两人连线', '江晨 ↔ 周薄森', '朝向：江晨朝画右；周薄森朝画左', '禁重复出现的「玻璃杯」', '运镜理由']) if (!ax.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/axis.zh.md lacks: ${needle}`)
         if (ax.includes('禁现代物件（')) fail('make-shooting-sheet.mjs adds "no modern objects" on tests/lint/axis.zh.md (a modern military drama)')
+        // 0.7.5: one generation with many cuts prints its re-run price; a 4-shot 24-second clip must not.
+        if (!ax.includes('重跑代价')) fail('make-shooting-sheet.mjs no longer prints the re-run price on a 5-shot 25-second clip')
+        if (g.includes('重跑代价')) fail('make-shooting-sheet.mjs prints a re-run price on a 4-shot 24-second clip (threshold too eager)')
+        // 0.7.5: the compiled prompt is pasted back per clip as a blank, so "what actually reaches the model" stops being invisible.
+        for (const [name, text] of [['good.zh.md', g], ['monotone.zh.md', mono], ['axis.zh.md', ax]]) {
+          const blocks = text.split(/\n(?=## )/).slice(1)
+          if (blocks.some((blk) => !/实际提示词[^\n]*：（待填）/.test(blk))) fail(`make-shooting-sheet.mjs: a clip block on tests/lint/${name} has no compiled-prompt blank`)
+        }
         // every clip block carries the camera-reason line, as a blank to fill
         for (const [name, text] of [['good.zh.md', g], ['monotone.zh.md', mono], ['axis.zh.md', ax]]) {
           const blocks = text.split(/\n(?=## )/).slice(1)
@@ -295,6 +330,9 @@ ${String(e.stdout || e.message)}`)
         const status = (args) => { try { execFileSync(process.execPath, [sheet, ...args], { stdio: 'pipe' }); return 0 } catch (e) { return e.status ?? 1 } }
         // monotone.zh.md's second clip opens without a position: the sheet must leave exactly that one blank
         if (status(['--check', out]) !== 1) fail('make-shooting-sheet.mjs --check must exit 1 on a sheet with a blank')
+        // 0.7.5: the sheet path is the argument after --check. With the import file first, 0.7.4 fell back to the import
+        // file, found no blanks in it, printed "complete" and exited 0 on a sheet that still had blanks.
+        if (status([path.join(root, 'tests', 'lint', 'monotone.zh.md'), '--check', out]) !== 1) fail('make-shooting-sheet.mjs --check silently checks the IMPORT file when the import path comes first')
         if (status([path.join(root, 'tests', 'lint', 'monotone.zh.md'), '--out', out]) !== 2) fail('make-shooting-sheet.mjs must refuse to overwrite an existing sheet without --force')
         writeFileSync(out, readFileSync(out, 'utf8').replaceAll('（待填）', '已填'))
         if (status(['--check', out]) !== 0) fail('make-shooting-sheet.mjs --check must exit 0 on a filled sheet')

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.5 (2026-12-08)
+
+Five things a Seedance 2.5 user hits before the first render, taken from the same six-shot side-by-side that produced 0.7.4 (a third-party finished script as the benchmark). Two of them are defects in the tools themselves.
+
+- **`--check` read the wrong file when the import path came first (0.7.4 regression).** `make-shooting-sheet.mjs <import> --check <sheet>` fell back to the first positional argument — the import — found no "(to fill)" in it, printed "complete (4 clips)" and exited 0 on a sheet that still had three blanks. The sheet path is now the argument that follows `--check`; both call forms exit 1 while blanks remain. `check.mjs` asserts the import-first form, which is how a person actually types it.
+- **`placeHits` read a body part as a position (0.7.3 bug: the real reason L19 stayed silent).** The regex matched a bare 左/右/前/后, so "右手死攥玻璃泡茶杯" and "后颈一寸寸绷紧" counted as blocking. L19 therefore stayed silent on a first shot that was purely a hand, and the sheet printed "positions named in the first shot: 右、画左" for a shot that placed nobody. A lone 左/右/前/后 followed by a body part, or preceded by 身, is no longer a hit; compound words (画左 / 右后 / 左前) are untouched. `check.mjs` pins both directions.
+- **L21 (INFO, never gate): a line spoken by a character the shot's visual never names.** The model sees no mouth to speak with, so it invents one or lip-syncs whatever is in frame (a hand). 内心 / 旁白 / VO are exempt; a deliberate voice-over is fixed by saying so in the visual ("voice only, no face in frame"). `tests/lint/voiceoff.zh.md` trips it once; `good`, `dense`, `cross-good` and `combat-good` stay free of it.
+- **Shooting sheet: an off-screen character takes no reference image.** A character whose appearance says 不出镜 / 只出声 still got a slot and a "keep…" line — one of seven wasted, and a generated face may even be pulled into frame. It is now named as skipped instead. `tests/lint/voiceoff.zh.md` pins it.
+- **Shooting sheet: the re-run price, and the compiled prompt.** A clip with 5+ shots or 25+ seconds prints what one generation with that many cuts costs to re-run (split to <=3 shots per clip to shrink it). Every clip block gains one blank: the compiled prompt, pasted back from the product clip page — the only way to see whether the camera move and the prohibitions actually reached the model. No local script can know that, which is also why the sheet keeps calling its reference images an estimate.
+- Guide `picture-quality` §4.10 (zh + en): one generation per clip and what that does to re-runs; a voice-over shot must say there is no face in frame; an inner monologue shot keeps the mouth still or stays on hands / a back.
+- **Not done, on purpose:** no local prompt compiler (a second implementation would disagree with the product and read as authority); no gate on L21 or on the re-run price; no hard cap on shots per clip (a 30-second single take is legitimate).
+
 ## 0.7.4 (2026-12-08)
 
 Three things a public finished script (EP001) writes as document sections, taken from a six-shot side-by-side: **axis / screen direction**, **why the camera moves**, **negative constraints**. The importer only reads the fields it knows, so none of them became a field; each went to the place that can actually carry it.

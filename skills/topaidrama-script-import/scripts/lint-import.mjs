@@ -197,6 +197,10 @@ T.facingFlip = {
   zh: (list) => `同一片段里，${list.map((x) => `「${x.name}」分镜${x.from}面朝画${x.a}、分镜${x.to}面朝画${x.b}`).join('；')}，中间没有转身或换位：一个片段是一条视频，人物朝向左右互换，观众看到的就是跨轴——对话的两个人会突然「同向」。反打镜头里人物在画面中的**位置**互换是对的，但**朝向**不变：甲始终面朝画右，乙始终面朝画左。若这里确实转了身，在那一镜写出「转身」「回头」即可。`,
   en: (list) => `Within one clip, ${list.map((x) => `"${x.name}" faces ${x.a} in shot ${x.from} and ${x.b} in shot ${x.to}`).join('; ')}, with no turn or move across in between: a clip is one video, so a flipped facing reads as crossing the axis, and two people in conversation suddenly face the same way. In a reverse shot the people trade screen POSITION, which is right, but not FACING: A keeps facing right, B keeps facing left. If the character really turns, say so in that shot ("turns", "looks back").`,
 }
+T.voiceOffscreen = {
+  zh: (list) => `${list.map((x) => `「${x.name}」在分镜${x.n}`).join('；')}有台词，但这一镜的画面里没有这个人：模型看不到一张能说话的嘴，只能自己造一张（或给画面里的手配口型）。若本来就是画外音（电话、扬声器、内心独白），在画面里写明「只闻其声，画面里没有人脸」；若这个人该在画面里，就把他写进这一镜，或改由在场的人说。`,
+  en: (list) => `${list.map((x) => `"${x.name}" speaks in shot ${x.n}`).join('; ')}, but that character is not in the shot's visual: the model sees no mouth to speak with, so it invents one (or lip-syncs a hand). If it is voice-over on purpose (phone, speaker, inner monologue), say so in the visual ("voice only, no face in frame"); if the character belongs in the shot, write them in, or give the line to someone on camera.`,
+}
 const RULE = {
   thin: ['L01', '画面过薄', 'thin visual'],
   closeupMove: ['L02', '特写不固定', 'moving close-up'],
@@ -222,6 +226,7 @@ const RULE = {
   seamNoCarry: ['L18', '片段接缝无承接元素', 'clip seam carries nothing'],
   openingNoPlaceNewScene: ['L19', '新场景片段首镜缺站位', 'new-scene clip opening without blocking'],
   facingFlip: ['L20', '片段内朝向左右互换', 'facing flips inside a clip'],
+  voiceOffscreen: ['L21', '台词来自画面外的人', 'line spoken by someone not in the shot'],
 }
 
 // ---------------------------------------------------------------- rules
@@ -367,6 +372,24 @@ for (const c of clips) {
       }
     }
     if (flips.length) add('facingFlip', 'INFO', c.line, whereClip(c), flips.slice(0, 3))
+  }
+  // L21 (0.7.5): a line spoken by a character the shot's visual never names — a mouth the model cannot see, so it invents
+  // one or lip-syncs whatever is in frame. 内心 / 旁白 / VO are voice-over by design and are never reported.
+  {
+    const off = []
+    for (const s of c.shots) {
+      if (!s.text || !s.speaker) continue
+      if (/内心|旁白|画外音|\bVO\b/i.test(s.speaker)) continue
+      const sp = s.speaker.replace(/[（(].*[）)]$/, '').trim()
+      const byName = charIndex.find(([alias]) => alias === sp)
+      if (!byName) continue
+      const canon = byName[1]
+      const aliases = [canon, ...charIndex.filter(([, c2]) => c2 === canon).map(([a]) => a)]
+      // A voice-over written on purpose says so in the visual; that sentence is the fix, so it silences the rule.
+      const noted = /只闻其声|没有人脸|无人入画|不入画|画外音|voice[- ]only|no face in frame|off-?screen/i.test(s.visual || '')
+      if (!noted && !aliases.some((a) => (s.visual || '').includes(a))) off.push({ name: canon, n: s.n })
+    }
+    if (off.length) add('voiceOffscreen', 'INFO', c.line, whereClip(c), off.slice(0, 3))
   }
   if (faceHits.length) add('abstractFace', 'INFO', c.line, whereClip(c), faceHits.slice(0, 4))
   if (noBody.length) add('dialogueNoBody', 'INFO', c.line, whereClip(c), noBody)
