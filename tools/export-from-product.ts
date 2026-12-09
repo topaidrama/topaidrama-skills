@@ -105,6 +105,10 @@ function splitTemplate(lang: 'zh' | 'en', text: string): Map<string, string> {
   return out
 }
 
+// The product's copy-paste prompt opens with a paragraph telling an AI assistant to install THIS skill pack. Inside the pack that
+// sentence is circular (the reader already has it), so drop that one paragraph from the exported references.
+const stripInstallHint = (text: string) => text.replace(/\n\n\*\*(?:如果你是能安装技能的 AI 助手|If you are an AI assistant that can install skills)[^\n]*/, '')
+
 async function main() {
   const { pickTemplate, pickSample } = await load('src/components/script-import/variant.ts')
   const { SCRIPT_IMPORT_LIMITS } = await load('src/lib/script-import/limits.ts')
@@ -124,7 +128,7 @@ async function main() {
     rmSync(langDir, { recursive: true, force: true })
     rmSync(path.join(outDir, `import-template.${lang}.md`), { force: true }) // the old single-file layout
     mkdirSync(langDir, { recursive: true })
-    for (const [name, body] of splitTemplate(lang, pickTemplate('b', lang))) {
+    for (const [name, body] of splitTemplate(lang, stripInstallHint(pickTemplate('b', lang)))) {
       writeFileSync(path.join(langDir, `${name}.md`), header(`import prompt template, B version, part "${name}"`) + body + '\n', 'utf8')
     }
     // no header: samples must stay byte-for-byte valid import files (a header line would be reported as an ignored line)
