@@ -201,6 +201,39 @@ ${String(e.stdout || e.message)}`)
     // 0.7.6: dense.zh.md is one 12-shot clip (it exists to feed L14 / L15), so L22 (re-run radius) rightly speaks on it; nothing else may.
     if (dense && dense.findings.some((f) => f.rule !== 'L22')) fail(`lint-import.mjs reports findings other than L22 on tests/lint/dense.zh.md (expected none): ${[...rules(dense)].join(', ')}`)
     if (dense && !rules(dense).has('L22')) fail('lint-import.mjs no longer reports L22 on a 12-shot clip (tests/lint/dense.zh.md)')
+    // 0.8.0: a deliberate dense-beat fight (8 shots, 3 s each, all attack / parry) is exempt from L22 — and nothing else may speak louder than INFO there
+    const fightDense = run('fight-dense.zh.md')
+    if (fightDense && rules(fightDense).has('L22')) fail('lint-import.mjs reports L22 on tests/lint/fight-dense.zh.md (a dense-beat fight is exempt)')
+    // 0.8.0: a shot-level "场景：" is read: no scene-bleed (L05) for the second scene, and the sheet lists both scenes
+    const shift = run('scene-shift.zh.md')
+    if (shift && ['L05'].some((r) => rules(shift).has(r))) fail('lint-import.mjs reports scene bleed on tests/lint/scene-shift.zh.md (a shot-level 场景 is the clip\'s own scene)')
+    try {
+      const sheetShift = execFileSync(process.execPath, [path.join(base, 'scripts', 'make-shooting-sheet.mjs'), path.join(root, 'tests', 'lint', 'scene-shift.zh.md'), '--stdout'], { stdio: 'pipe' }).toString()
+      for (const needle of ['| 场景 | 渡口 |', '| 场景 | 水中倒影 |', '[水中倒影] ']) if (!sheetShift.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/scene-shift.zh.md lacks: ${needle}`)
+    } catch (e) { fail(`make-shooting-sheet.mjs failed on tests/lint/scene-shift.zh.md: ${String(e.stderr || e.message).trim()}`) }
+    try {
+      const v = execFileSync(process.execPath, [path.join(base, 'scripts', 'validate-import.mjs'), path.join(root, 'tests', 'lint', 'scene-shift.zh.md')], { stdio: 'pipe' }).toString()
+      if (!v.includes('通过')) fail('validate-import.mjs does not accept tests/lint/scene-shift.zh.md')
+    } catch (e) { fail(`validate-import.mjs rejects tests/lint/scene-shift.zh.md (shot-level scene): ${String(e.stdout || e.message).trim().slice(0, 300)}`) }
+    // 0.8.0: a shot-level "焦段：" (number + mm) is accepted by the bundled validator and shown in the sheet's lens column
+    try {
+      const v = execFileSync(process.execPath, [path.join(base, 'scripts', 'validate-import.mjs'), path.join(root, 'tests', 'lint', 'focal.zh.md')], { stdio: 'pipe' }).toString()
+      if (!v.includes('通过')) fail('validate-import.mjs does not accept tests/lint/focal.zh.md')
+      if (v.includes('焦段') || v.includes('焦距')) fail('validate-import.mjs complains about the focal-length field on tests/lint/focal.zh.md')
+    } catch (e) { fail(`validate-import.mjs rejects tests/lint/focal.zh.md (focal length): ${String(e.stdout || e.message).trim().slice(0, 300)}`) }
+    try {
+      const sheetFocal = execFileSync(process.execPath, [path.join(base, 'scripts', 'make-shooting-sheet.mjs'), path.join(root, 'tests', 'lint', 'focal.zh.md'), '--stdout'], { stdio: 'pipe' }).toString()
+      for (const needle of ['**14mm到50mm**（已写入）', '**35-85mm**（已写入）']) if (!sheetFocal.includes(needle)) fail(`make-shooting-sheet.mjs output for tests/lint/focal.zh.md lacks: ${needle}`)
+    } catch (e) { fail(`make-shooting-sheet.mjs failed on tests/lint/focal.zh.md: ${String(e.stderr || e.message).trim()}`) }
+    // 0.8.0: beat-map.mjs keeps 1:1 beats clean, names a merged beat, and reads no "85mm-135mm" as a beat
+    {
+      const bm = path.join(base, 'scripts', 'beat-map.mjs')
+      const runBm = (imp) => { try { return JSON.parse(execFileSync(process.execPath, [bm, path.join(root, 'tests', 'beat-map', 'source.txt'), path.join(root, 'tests', 'beat-map', imp), '--json'], { stdio: 'pipe' }).toString()) } catch (e) { fail(`beat-map.mjs failed on tests/beat-map/${imp}: ${String(e.stderr || e.message).trim()}`); return null } }
+      const okBm = runBm('ok.zh.md')
+      if (okBm && (okBm.beats !== 6 || okBm.findings.length)) fail(`beat-map.mjs expected 6 clean beats on tests/beat-map/ok.zh.md, got ${okBm.beats} beats / ${okBm.findings.length} finding(s)`)
+      const mergedBm = runBm('merged.zh.md')
+      if (mergedBm && !(mergedBm.findings.some((f) => f.kind === 'fewer') && mergedBm.findings.some((f) => f.kind === 'merged'))) fail('beat-map.mjs no longer reports the fewer-shots and merged-beat findings on tests/beat-map/merged.zh.md')
+    }
     // ...and a 4-shot clip (good.zh.md) must stay free of it: the threshold is 5 shots, not 4
     const goodL = run('good.zh.md')
     if (goodL && rules(goodL).has('L22')) fail('lint-import.mjs reports L22 on a 4-shot clip (tests/lint/good.zh.md, threshold too eager)')

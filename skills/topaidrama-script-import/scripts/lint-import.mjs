@@ -204,8 +204,8 @@ T.voiceOffscreen = {
   en: (list) => `${list.map((x) => `"${x.name}" speaks in shot ${x.n}`).join('; ')}, but that character is not in the shot's visual: the model sees no mouth to speak with, so it invents one (or lip-syncs a hand). If it is voice-over on purpose (phone, speaker, inner monologue), say so in the visual ("voice only, no face in frame"); if the character belongs in the shot, write them in, or give the line to someone on camera.`,
 }
 T.rerunRadius = {
-  zh: (k, sec) => `这一片段一次生成要切 ${k} 刀、跨 ${sec} 秒：只要有一刀不对（轴反了、构图退回第一镜、人物动作串了），整段连同已经对的几刀一起重跑。能拆就拆成一段 2–3 镜；对话戏最脆，两人隔桌来回看的片段尤其要拆。拆不开的（一镜到底的长镜头、一气呵成的打斗）不算问题，忽略即可。`,
-  en: (k, sec) => `One generation of this clip cuts ${k} shots across ${sec} s: when any one is wrong (axis flipped, framing falls back to the first shot, actions bleed together), the whole clip is re-run, including the shots that were right. Split into 2–3 shots per clip where you can; dialogue is the most fragile, a back-and-forth across a table above all. A clip that cannot be split (one long take, one unbroken fight) is not a problem, ignore this.`,
+  zh: (k, sec) => `这一片段一次生成要切 ${k} 刀、跨 ${sec} 秒：只要有一刀不对（轴反了、构图退回第一镜、人物动作串了），整段连同已经对的几刀一起重跑。能拆就拆成一段 2–3 镜；对话戏最脆，两人隔桌来回看的片段尤其要拆。拆不开的（一镜到底的长镜头、一气呵成的打斗）不算问题，忽略即可；8 镜以上、平均每镜 3.5 秒内的高密度片段会自动豁免。`,
+  en: (k, sec) => `One generation of this clip cuts ${k} shots across ${sec} s: when any one is wrong (axis flipped, framing falls back to the first shot, actions bleed together), the whole clip is re-run, including the shots that were right. Split into 2–3 shots per clip where you can; dialogue is the most fragile, a back-and-forth across a table above all. A clip that cannot be split (one long take, one unbroken fight) is not a problem, ignore this. (A dense-beat clip of 8+ shots averaging 3.5 s or less is exempt automatically.)`,
 }
 const RULE = {
   rerunRadius: ['L22', '片段镜数偏多（返工半径）', 'many shots in one clip (re-run radius)'],
@@ -250,7 +250,7 @@ const chars = (s) => [...s].length
 const whereClip = (c) => (msgLang === 'zh' ? `第${c.ep}集 片段${c.n}` : `Ep ${c.ep} Clip ${c.n}`)
 const whereShot = (c, s) => whereClip(c) + (msgLang === 'zh' ? ` 分镜${s.n}` : ` Shot ${s.n}`)
 
-const usedScenes = new Set(clips.map((c) => c.scene).filter(Boolean))
+const usedScenes = new Set(clips.flatMap((c) => c.sceneList || [c.scene]).filter(Boolean))
 const materials = fileLang === 'zh' ? MATERIALS_ZH : MATERIALS_EN
 const sceneText = (name) => ((scenes.get(name)?.desc || '') + ' ' + (scenes.get(name)?.descEn || '')).toLowerCase()
 
@@ -345,16 +345,19 @@ for (const c of clips) {
     if (s.visual && n < (CLOSEUPS.has(s.size) ? THIN_MIN_CLOSEUP : THIN_MIN)) thinShots.push({ n: s.n, chars: n, line: s.visualLine })
     if (CLOSEUPS.has(s.size) && s.cam && !isStatic) add('closeupMove', 'WARN', s.visualLine, whereShot(c, s), s.size, s.cam)
     // scene bleed: another scene's name, or a ground material that only another scene has
-    if (s.visual && here) {
+    // 0.8.0: a shot's own scene is its "Scene:" line (carried forward), else the clip's; a scene the clip itself uses is never bleed
+    const shotScene = s.sceneEff || here
+    if (s.visual && shotScene) {
       const vis = s.visual.toLowerCase()
+      const own = new Set(c.sceneList || [shotScene])
       for (const other of scenes.keys()) {
-        if (other !== here && vis.includes(other.toLowerCase())) add('bleedScene', 'WARN', s.visualLine, whereShot(c, s), other, here)
+        if (!own.has(other) && vis.includes(other.toLowerCase())) add('bleedScene', 'WARN', s.visualLine, whereShot(c, s), other, shotScene)
       }
-      const mine = sceneText(here)
+      const mine = sceneText(shotScene)
       for (const m of materials) {
         if (!vis.includes(m) || mine.includes(m)) continue
-        const owner = [...scenes.keys()].find((k) => k !== here && sceneText(k).includes(m))
-        if (owner) add('bleedMaterial', 'WARN', s.visualLine, whereShot(c, s), m, here, owner)
+        const owner = [...scenes.keys()].find((k) => k !== shotScene && sceneText(k).includes(m))
+        if (owner) add('bleedMaterial', 'WARN', s.visualLine, whereShot(c, s), m, shotScene, owner)
       }
     }
   }
@@ -400,7 +403,12 @@ for (const c of clips) {
   }
   // L22 (0.7.6): one clip = one generation, so every cut in it is re-run together. 5+ shots is where a single bad cut gets expensive.
   // INFO only: a single take or an unbroken fight is legitimate, and the product's own cap (12) is an output budget, not a render limit.
-  if (c.shots.length >= 5) add('rerunRadius', 'INFO', c.line, whereClip(c), c.shots.length, c.shots[c.shots.length - 1].end)
+  // Exempt a deliberate dense-beat clip (guides/picture-quality §4.11): 8+ shots averaging <= 3.5 s. Cutting that fast is the design
+  // (one beat per shot of a continuous take), and splitting it would cut the thing you wrote. Deliberately not tied to fight words:
+  // an effect-heavy beat ("the sky tears open, a wave of water swallows him") names no blow and is still a fight beat.
+  const clipSec = c.shots.length ? c.shots[c.shots.length - 1].end - c.shots[0].start : 0
+  const denseFight = c.shots.length >= 8 && clipSec / c.shots.length <= 3.5
+  if (c.shots.length >= 5 && !denseFight) add('rerunRadius', 'INFO', c.line, whereClip(c), c.shots.length, c.shots[c.shots.length - 1].end)
   if (faceHits.length) add('abstractFace', 'INFO', c.line, whereClip(c), faceHits.slice(0, 4))
   if (noBody.length) add('dialogueNoBody', 'INFO', c.line, whereClip(c), noBody)
   if (thinShots.length) add('thin', 'WARN', thinShots[0].line, whereClip(c), thinShots, THIN_MIN)

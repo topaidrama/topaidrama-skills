@@ -7,7 +7,7 @@
 export const L = {
   zh: {
     h: { project: '项目信息', chars: '角色', scenes: '场景', props: '道具', skills: '招式', eps: '剧集' },
-    f: { desc: '描述', descEn: '英文描述', summary: '简介', scene: '场景', props: '道具', chars: '出场角色', size: '景别', angle: '角度', cam: '运镜', visual: '画面', speaker: '说话人', line: '台词', aliases: '别名', appearance: '外貌', era: '时代', genre: '题材', model: '视频模型', title: '剧名' },
+    f: { desc: '描述', descEn: '英文描述', summary: '简介', scene: '场景', props: '道具', chars: '出场角色', size: '景别', angle: '角度', cam: '运镜', focal: '焦段', visual: '画面', speaker: '说话人', line: '台词', aliases: '别名', appearance: '外貌', era: '时代', genre: '题材', model: '视频模型', title: '剧名' },
     ep: /^###\s*第\s*(\d+)\s*集\s*[：:]?\s*(.*)$/,
     clip: /^####\s*片段\s*(\d+)/,
     shot: /^分镜\s*(\d+)\s*[｜|]\s*(\d+)\s*秒\s*[-–—]\s*(\d+)\s*秒/,
@@ -15,7 +15,7 @@ export const L = {
   },
   en: {
     h: { project: 'Project', chars: 'Characters', scenes: 'Scenes', props: 'Props', skills: 'Skills', eps: 'Episodes' },
-    f: { desc: 'Description', descEn: 'English description', summary: 'Summary', scene: 'Scene', props: 'Props', chars: 'Characters', size: 'Shot size', angle: 'Angle', cam: 'Camera', visual: 'Visual', speaker: 'Speaker', line: 'Line', aliases: 'Aliases', appearance: 'Appearance', era: 'Era', genre: 'Genre', model: 'Video model', title: 'Title' },
+    f: { desc: 'Description', descEn: 'English description', summary: 'Summary', scene: 'Scene', props: 'Props', chars: 'Characters', size: 'Shot size', angle: 'Angle', cam: 'Camera', focal: 'Focal length', visual: 'Visual', speaker: 'Speaker', line: 'Line', aliases: 'Aliases', appearance: 'Appearance', era: 'Era', genre: 'Genre', model: 'Video model', title: 'Title' },
     ep: /^###\s*Episode\s*(\d+)\s*[：:]?\s*(.*)$/i,
     clip: /^####\s*Clip\s*(\d+)/i,
     shot: /^Shot\s*(\d+)\s*\|\s*(\d+)\s*s\s*[-–—]\s*(\d+)\s*s/i,
@@ -99,7 +99,7 @@ export function parseImport(rawText) {
     }
     if (!curClip) return
     if ((m = V.shot.exec(l))) {
-      curShot = { n: Number(m[1]), start: Number(m[2]), end: Number(m[3]), line: ln, size: '', angle: '', cam: '', visual: '', visualLine: ln, speaker: '', text: '' }
+      curShot = { n: Number(m[1]), start: Number(m[2]), end: Number(m[3]), line: ln, scene: '', size: '', angle: '', cam: '', focal: '', visual: '', visualLine: ln, speaker: '', text: '' }
       curClip.shots.push(curShot)
       return
     }
@@ -111,14 +111,26 @@ export function parseImport(rawText) {
         else if (k === V.f.props) curClip.props = v.split(/[、,，]\s*/).map((x) => x.trim()).filter(Boolean)
         return
       }
-      if (k === V.f.size) curShot.size = v.trim().toLowerCase()
+      if (k === V.f.scene) curShot.scene = v.trim()
+      else if (k === V.f.size) curShot.size = v.trim().toLowerCase()
       else if (k === V.f.angle) curShot.angle = v.trim()
       else if (k === V.f.cam) curShot.cam = v.trim().toLowerCase()
+      else if (k === V.f.focal || (V === L.zh && k === '焦距')) curShot.focal = v.trim()
       else if (k === V.f.visual) { curShot.visual = v.trim(); curShot.visualLine = ln }
       else if (k === V.f.speaker) curShot.speaker = v.trim()
       else if (k === V.f.line) curShot.text = v.trim()
     }
   })
+  // 0.8.0: a shot may carry its own "Scene:" line (the scene changes from that shot on, later shots keep it, the first shot keeps the clip's).
+  for (const c of clips) {
+    let cur = c.scene
+    c.sceneList = c.scene ? [c.scene] : []
+    for (const s of c.shots) {
+      if (s.scene) cur = s.scene
+      s.sceneEff = cur
+      if (cur && !c.sceneList.includes(cur)) c.sceneList.push(cur)
+    }
+  }
   return { fileLang, V, project, characters, scenes, propsMap, episodes, clips }
 }
 

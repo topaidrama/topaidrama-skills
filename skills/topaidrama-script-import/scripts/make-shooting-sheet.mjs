@@ -155,7 +155,7 @@ const T = zh
       side: '机位侧 / 固定可见锚',
       ban: '禁项（画面、音频）',
       lensTitle: '镜头设计（焦段建议 / 动机草稿）',
-      lensNote: '按景别与运镜词推出的**草稿**，给设计镜头的人看，**不进导入、模型看不到**（焦段字段与运镜理由字段导入时都会被丢掉）。要让模型照做，把「浅景深」「背景压缩」这类效果词写进该镜画面，别写毫米数。',
+      lensNote: '焦段参考与动机草稿是按景别与运镜词推出的**草稿**，给设计镜头的人看，**不进导入、模型看不到**（运镜理由字段导入时会被丢掉）。**例外：文件里某镜写了「焦段：」（数字+mm），这一列显示它，并且会编进视频提示词**（没有证据模型按毫米数执行，只当广角 / 长焦的倾向）。要让模型照做，再把「浅景深」「背景压缩」这类效果词写进该镜画面。',
       lensHead: '| 镜 | 景别 / 角度 / 运镜 | 焦段参考 | 动机草稿（按运镜词推定，改成本镜自己的理由） |\n| --- | --- | --- | --- |',
       camWhy: '运镜理由（动的为什么动、固定的为什么不动，一句话）',
       axis: '轴线（两人连线，镜头只在它的一侧）',
@@ -206,7 +206,7 @@ const T = zh
       side: 'Camera side / fixed visible anchor',
       ban: 'Prohibitions (picture, audio)',
       lensTitle: 'Shot design (lens suggestion / motive draft)',
-      lensNote: 'A **draft** read off each shot\'s size and move, for the person designing the shots. **Never imported, the model cannot see it** (a focal-length field and a reason field are both dropped on import). To make the model follow, write an effect ("shallow depth of field", "compressed background") into that shot\'s visual, not a millimetre number.',
+      lensNote: 'The lens reference and the motive are a **draft** read off each shot\'s size and move, for the person designing the shots. **Never imported, the model cannot see them** (a reason field is dropped on import). **The exception: when the file gives a shot a "Focal length:" line (a number plus mm), this column shows it and it is compiled into the video prompt** (no evidence the model follows the millimetres; treat it as a wide / long-lens tendency). To make the model follow, also write an effect ("shallow depth of field", "compressed background") into that shot\'s visual.',
       lensHead: '| Shot | Size / angle / move | Lens reference | Motive draft (read off the move; rewrite it as this shot\'s own reason) |\n| --- | --- | --- | --- |',
       camWhy: 'Camera reason (one line: why the moving shots move, or why the clip holds still)',
       offscreenNote: (names) => `never on screen, takes no reference image: ${names.join(', ')}`,
@@ -265,7 +265,13 @@ for (const clip of S.clips) {
 
   // 1. scene light, verbatim
   const sc = S.scenes.get(clip.scene)
-  const light = sc ? sentences(sc.desc).filter((x) => KEY_LIGHT.test(x)) : []
+  // 0.8.0: a clip whose shots change scene (a shot-level "Scene:" line) lists every scene's key light
+  const sceneNames = clip.sceneList && clip.sceneList.length ? clip.sceneList : [clip.scene]
+  const light = sceneNames.flatMap((nm) => {
+    const sx = S.scenes.get(nm)
+    const ls = sx ? sentences(sx.desc).filter((x) => KEY_LIGHT.test(x)) : []
+    return sceneNames.length > 1 && ls.length ? [`[${nm}] ${ls.join('')}`] : ls
+  })
   out.push(`- **${T.light}**：${light.length ? light.join('') : T.noLight}`)
 
   // 2. reference images (estimate): characters > scene > props, cut from the tail at the limit
@@ -281,7 +287,7 @@ for (const clip of S.clips) {
   const onScreen = chars.filter((n) => !offChars.includes(n))
   const rows = [
     ...onScreen.map((n) => ({ kind: T.kChar, name: n, keep: keptClauses(S.characters.get(n)?.appearance, KEEP_BUDGET).join(zh ? '、' : ', ') })),
-    ...(clip.scene && sc ? [{ kind: T.kScene, name: clip.scene, keep: keptClauses(sc.summary, KEEP_BUDGET).join(zh ? '、' : ', ') }] : []),
+    ...sceneNames.filter((nm) => nm && S.scenes.get(nm)).map((nm) => ({ kind: T.kScene, name: nm, keep: keptClauses(S.scenes.get(nm).summary, KEEP_BUDGET).join(zh ? '、' : ', ') })),
     ...props.map((n) => ({ kind: T.kProp, name: n, keep: keptClauses(S.propsMap.get(n)?.summary, KEEP_BUDGET).join(zh ? '、' : ', ') })),
   ]
   const kept = rows.slice(0, refLimit)
@@ -316,12 +322,12 @@ for (const clip of S.clips) {
   const camSeq = clip.shots.map((s) => stripSpeed(s.cam || '') || (zh ? '固定' : 'static'))
   out.push(`- **${T.cams}**：${camSeq.join(' → ')}${camSeq.every((c) => STATIC.has(c)) ? (zh ? '（全程固定）' : ' (all static)') : ''}`)
   // 0.7.6: per-shot lens + motive DRAFT, derived from the size and move already in the file. For the person designing the shot;
-  // the importer drops a focal-length or reason field (0.7.3 / 0.7.4), so none of this reaches the model, and it adds no blank.
+  // the importer drops a reason field (0.7.4), so the motive never reaches the model; a focal length the file itself writes (0.8.0, `焦段：`) is shown here and does reach it. It adds no blank.
   out.push(`- **${T.lensTitle}**${zh ? '：' : ': '}${T.lensNote}`)
   out.push('')
   out.push(T.lensHead)
   clip.shots.forEach((s) => {
-    out.push(`| ${s.n} | ${[s.size, s.angle, stripSpeed(s.cam || '')].filter(Boolean).join(' / ') || '—'} | ${lensOf(s.size) || '—'} | ${motiveOf(s.cam) || '—'} |`)
+    out.push(`| ${s.n} | ${[s.size, s.angle, stripSpeed(s.cam || '')].filter(Boolean).join(' / ') || '—'} | ${s.focal ? `**${s.focal}**${zh ? '（已写入）' : ' (written)'}` : lensOf(s.size) || '—'} | ${motiveOf(s.cam) || '—'} |`)
   })
   out.push('')
   out.push(`- **${T.camWhy}**${zh ? '：（待填）' : ': (to fill)'}`)
