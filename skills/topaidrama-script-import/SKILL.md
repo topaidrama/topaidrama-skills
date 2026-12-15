@@ -2,7 +2,7 @@
 name: topaidrama-script-import
 description: Write a complete AI drama script (project info, characters, locations, props, episodes, clips and shot-by-shot storyboard) in the exact structured format that TopAIDrama's "Import script" page parses, so it imports without spending diamonds and goes straight to images and video. Use when the user wants to turn a story idea or an existing story into a TopAIDrama import file, or mentions TopAIDrama script import, structured import, TopAIDrama 导入剧本, 剧本+分镜导入, 结构化导入, 一步到分镜. Do not use for general script writing that is not meant for TopAIDrama's importer.
 metadata:
-  version: "0.8.0"
+  version: "0.8.1"
 ---
 
 # TopAIDrama script import (script + storyboard in one file)
@@ -48,7 +48,7 @@ Everything else in the template (field names, heading levels, clip and shot rule
 ## Workflow
 
 1. **Collect the plan.** (Read `01-plan-and-models.md` first.) Four facts about the story (story, per-episode length, one season or several, episodes per season) plus the **video model** the user will generate with (the template's table lists MiniMax H3, Seedance 2.5, Seedance 2.0 and Seedance 2.0 Fast; clip duration, native audio and reference-image limits come from the chosen model's row in that table) and whether the image model prefers English prompts (decides the optional English lines). Ask once; skip anything already answered.
-2. **Write the assets first.** (Read `02-format-and-fields.md` first.) English template: `## Project`, `## Characters`, `## Scenes`, `## Props`, `## Skills`; Chinese template: 项目信息 / 角色 / 场景 / 道具 / 招式. Then `## Episodes` (剧集) after all assets. Names must be consistent everywhere; a name used in an episode but not defined above is a reference error.
+2. **Write the assets first.** (Read `02-format-and-fields.md` first.) English template: `## Project`, `## Characters`, `## Scenes`, `## Props`, `## Skills`; Chinese template: 项目信息 / 角色 / 场景 / 道具 / 招式. Then `## Episodes` (剧集) after all assets. Names must be consistent everywhere; a name used in an episode but not defined above is a reference error. **If the source or the user says anything about rendering, imaging, frame rate or prohibitions** (hyper-real CG, path tracing, PBR, 24fps, slow-motion on key hits, "no plastic look / overexposure"), put it in the project info's optional `Render look:` / `质感：` and `Avoid:` / `禁止：` lines (`guides/picture-quality` §4.12); the style label alone cannot carry it, and anything left out falls back to the art style's default look.
 3. **Source with a timeline? Map the beats first.** When the user's story already has a shot-by-shot timeline ("S01 0–2 s …"), do not summarise it: list the beats (number, seconds, share, one key action), write the shots one beat each where the model allows it (`guides/picture-quality` §4.11), and run `node scripts/beat-map.mjs <source> <import file>` before hand-over. A merged or dropped beat is allowed only if you name it in the hand-over message.
 4. **Write the episodes in batches of 3–4.** (Read `03-clips-and-shots.md` and `04-hooks-and-cinematic.md` before the first batch, `guides/picture-quality.<lang>.md`, and any `optional-` file whose condition applies.) Per episode: full body text first, then the `#### Clip N` blocks with timed shots. Do not repeat assets and do not restate earlier episodes. Keep clip granularity identical across batches (same clip length range, same shot cap, same fields).
 5. **Validate, self-check, then hand over** (below).

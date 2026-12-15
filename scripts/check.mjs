@@ -205,6 +205,17 @@ ${String(e.stdout || e.message)}`)
     const fightDense = run('fight-dense.zh.md')
     if (fightDense && rules(fightDense).has('L22')) fail('lint-import.mjs reports L22 on tests/lint/fight-dense.zh.md (a dense-beat fight is exempt)')
     // 0.8.0: a shot-level "场景：" is read: no scene-bleed (L05) for the second scene, and the sheet lists both scenes
+    // 0.8.1: render / frame-rate words with no project-level "质感：" line → L23; with the line (and "禁止：") the same words are clean,
+    // and the bundled validator accepts both fields
+    const renderBad = run('render-look.zh.md')
+    if (renderBad && !rules(renderBad).has('L23')) fail('lint-import.mjs no longer reports L23 on tests/lint/render-look.zh.md (render words but no 质感 line)')
+    const renderOk = run('render-look-ok.zh.md')
+    if (renderOk && rules(renderOk).has('L23')) fail('lint-import.mjs reports L23 on tests/lint/render-look-ok.zh.md (the file has a 质感 line)')
+    try {
+      const v = execFileSync(process.execPath, [path.join(base, 'scripts', 'validate-import.mjs'), path.join(root, 'tests', 'lint', 'render-look-ok.zh.md')], { stdio: 'pipe' }).toString()
+      if (!v.includes('通过')) fail('validate-import.mjs does not accept tests/lint/render-look-ok.zh.md')
+      if (v.includes('不认识') || v.includes('UNKNOWN_FIELD')) fail('validate-import.mjs reports 质感 / 禁止 as unknown fields (re-export from the product)')
+    } catch (e) { fail(`validate-import.mjs rejects tests/lint/render-look-ok.zh.md (质感 / 禁止): ${String(e.stdout || e.message).trim().slice(0, 300)}`) }
     const shift = run('scene-shift.zh.md')
     if (shift && ['L05'].some((r) => rules(shift).has(r))) fail('lint-import.mjs reports scene bleed on tests/lint/scene-shift.zh.md (a shot-level 场景 is the clip\'s own scene)')
     try {

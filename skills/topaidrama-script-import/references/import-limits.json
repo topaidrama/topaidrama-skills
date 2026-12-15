@@ -12,6 +12,8 @@
   "maxProjectTitleChars": 100,
   "maxProjectSynopsisChars": 500,
   "maxProjectGenreChars": 64,
+  "maxStyleLookChars": 300,
+  "maxStyleAvoidChars": 200,
   "maxFieldChars": 2000,
   "maxVoiceStyleChars": 200,
   "maxEpisodeBodyChars": 15000,

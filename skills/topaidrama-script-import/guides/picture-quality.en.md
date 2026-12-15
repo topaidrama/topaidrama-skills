@@ -139,6 +139,17 @@ The sections above say how to write one shot. This one is about the clip layer, 
 **What lint does**: a clip with 8+ shots averaging 3.5 s or less is exempt from L22 automatically (cutting that fast is the design); L04 (uniform lengths) and L10 (close-up share) still speak as advice, so decide by the story and never rewrite a fight just to silence them.
 
 
+## 4.12 Render look and whole-film prohibitions: "Render look:" and "Avoid:" in the project info (since 0.8.1)
+
+Sources often carry a whole paragraph on how to render and what must never appear: hyper-real cinematic CG, path tracing, PBR materials, 24fps, slow-motion on key hits, and bans on a plastic look, overexposure, dragon-shaped energy. The import format used to have **nowhere to write these**, so they shrank into one "Art style" label and the footage fell back to that style's default look (observed: "Chinese 3D hyper-real CG" came out as game-like 3D). The project info now takes two optional lines:
+
+- **Render look:** (up to 300 characters) render method, materials, frame rate, slow-motion for the whole film. The platform **substitutes it for the "imaging base" entry of every clip's unified style block** (a substitution, not an addition, so it cannot fight the style's default "semi-realistic"). Write the method and materials first, then frame rate and slow-motion, e.g. `hyper-real cinematic CG, path tracing and PBR materials, fine skin, hair, coarse linen and bronze patina, 24fps film look, brief 120fps slow-motion on key hits`. It **must not contradict "Art style"** (a 3D style cannot become live action or hand-drawn here) and need not repeat the style name.
+- **Avoid:** (up to 200 characters) things that must never appear anywhere, e.g. `plastic look, overexposure, dragon-shaped energy, cartoonish, teleporting, damage that heals between shots`. The platform's style block already says no subtitles, watermark, logo, background music, no clones: **do not repeat those**. Write noun phrases separated by commas, not whole sentences like "do not show ...".
+
+When to write them: **if the source or the user's request says anything about rendering, imaging, frame rate or prohibitions, you must write them**; do not drop them to keep the file shorter. If the source says nothing, omit the lines; never invent them. When unsure where a requirement belongs: slow-motion that holds for **one shot** ("240fps at the finisher's core") goes in that shot's camera move "slow-motion" plus a phrase in its visual; only what holds for **the whole film** goes in the render look. Over 300 / 200 characters the validator reports FIELD_TOO_LONG instead of truncating silently; to shorten, keep nouns and numbers and cut modifiers.
+
+Lint L23 speaks when the file mentions path tracing, PBR, hyper-real, 24fps or slow-motion words but the project info has no "Render look:" (INFO, never blocks). When the script is updated the two lines travel with the export and are not erased.
+
 ## 5. Between clips
 
 Clips are generated independently, so **the first shot of every clip must say for itself who stands where, what they hold, whether they are wet**; do not rely on the previous clip. For adjacent clips in one scene (**including the last clip of one episode and the first clip of the next**, which the audience watches back to back), match the position and prop state at the previous clip's last shot. **Do not write "freeze frame" on a last shot to give the platform a tail frame**: nothing uses it and the clip just ends stiffly.

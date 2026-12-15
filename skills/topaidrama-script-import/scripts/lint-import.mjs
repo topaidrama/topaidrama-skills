@@ -33,6 +33,9 @@
  *   blocking line as "(to fill)" (both use placeHits from lib/import-structure.mjs, and scripts/check.mjs holds them equal).
  * L20 (0.7.4, INFO, never gate): the same character is written facing left in one shot and right in another of the same clip,
  *   with no turn in between (the 180-degree rule: reverse shots swap screen POSITION, never FACING). Body facing only; eye-lines move on purpose.
+ * L23 (0.8.1, INFO, never gate): the file mentions render / frame-rate / slow-motion requirements (path tracing, PBR, hyper-real, 24fps,
+ *   升格 ...) but the project info has no "质感:" / "Render look:" line. Those words then live in one shot or the synopsis, and the other
+ *   clips' unified style block never hears about them (a source that asked for hyper-real CG came out as game-like 3D that way).
  * L22 (0.7.6, INFO, never gate): a clip with 5+ shots. One clip is one generation, so a single bad cut re-runs the whole thing.
  *   The same threshold as the "re-run price" line on the shooting sheet; split to 2–3 shots per clip where the scene allows.
  */
@@ -96,7 +99,7 @@ try {
   console.error(`cannot read ${file}: ${e.message}`)
   process.exit(2)
 }
-const { fileLang, V, characters, scenes, propsMap, clips } = parseImport(text)
+const { fileLang, V, project, characters, scenes, propsMap, clips } = parseImport(text)
 // --lang only picks the language of the messages; the file's own language comes from its headings.
 const msgLang = opt('--lang') === 'en' || opt('--lang') === 'zh' ? opt('--lang') : fileLang
 
@@ -207,7 +210,12 @@ T.rerunRadius = {
   zh: (k, sec) => `这一片段一次生成要切 ${k} 刀、跨 ${sec} 秒：只要有一刀不对（轴反了、构图退回第一镜、人物动作串了），整段连同已经对的几刀一起重跑。能拆就拆成一段 2–3 镜；对话戏最脆，两人隔桌来回看的片段尤其要拆。拆不开的（一镜到底的长镜头、一气呵成的打斗）不算问题，忽略即可；8 镜以上、平均每镜 3.5 秒内的高密度片段会自动豁免。`,
   en: (k, sec) => `One generation of this clip cuts ${k} shots across ${sec} s: when any one is wrong (axis flipped, framing falls back to the first shot, actions bleed together), the whole clip is re-run, including the shots that were right. Split into 2–3 shots per clip where you can; dialogue is the most fragile, a back-and-forth across a table above all. A clip that cannot be split (one long take, one unbroken fight) is not a problem, ignore this. (A dense-beat clip of 8+ shots averaging 3.5 s or less is exempt automatically.)`,
 }
+T.noRenderLook = {
+  zh: (hits) => `全文出现了渲染 / 成像类要求（${hits.join('、')}），但「项目信息」里没有「质感：」一行：这些话只写在某一镜或简介里，其它片段的「统一风格」块根本不会带上，出片就回到所选画风的默认质感。整片都要的渲染方式、材质、帧率、升格，写进项目信息的「质感：」（≤300 字，会替换画风默认的成像描述，不要与「画风」矛盾）；全片都不许出现的东西（塑料质感、过曝、卡通化……）写进「禁止：」（≤200 字）。只针对某一镜的升格，用该镜的运镜「慢动作」，不必写进质感。`,
+  en: (hits) => `The file mentions render / imaging requirements (${hits.join(', ')}) but the project info has no "Render look:" line. Written only in one shot or the synopsis, those words never reach the other clips' unified style block, so the footage falls back to the chosen art style's default look. Put whole-film render method, materials, frame rate and slow-motion in the project info's "Render look:" (up to 300 characters; it replaces the style's default imaging description, so it must not contradict "Art style"), and anything that must never appear (plastic look, overexposure, cartoonish ...) in "Avoid:" (up to 200 characters). Slow-motion for a single shot belongs in that shot's camera move ("slow-motion"), not in the render look.`,
+}
 const RULE = {
+  noRenderLook: ['L23', '渲染要求没落进「质感」', 'render requirements not in the render look'],
   rerunRadius: ['L22', '片段镜数偏多（返工半径）', 'many shots in one clip (re-run radius)'],
   thin: ['L01', '画面过薄', 'thin visual'],
   closeupMove: ['L02', '特写不固定', 'moving close-up'],
@@ -474,6 +482,25 @@ for (const name of usedScenes) {
   const primaryHasKey = hasKey(sc.desc, fileLang === 'zh' ? KEY_LIGHT_ZH : KEY_LIGHT_EN)
   if (!primaryHasKey) add('noKeyLight', 'WARN', sc.line, msgLang === 'zh' ? `场景「${name}」` : `Scene "${name}"`, name)
   else if (fileLang === 'zh' && sc.descEn && !hasKey(sc.descEn, KEY_LIGHT_EN)) add('enNoKeyLight', 'WARN', sc.line, `场景「${name}」`, name)
+}
+
+// L23 (0.8.1): render / imaging words somewhere in the file, no "质感:" line in the project info. Looked up by label, not by position,
+// because the parser keeps project fields as raw label -> value. The scan skips the render-look / avoid lines themselves.
+{
+  const LOOK_LABELS = new Set(['质感', '画面质感', '渲染质感', '成像质感', '渲染要求', '渲染', '質感', '畫面質感', '渲染質感', '成像質感', 'render look', 'rendering', 'render style', 'texture', 'look and feel'])
+  const AVOID_LABELS = new Set(['禁止', '禁止项', '全片禁止', '负向约束', '负面约束', '禁忌', '避免', '禁止項', '負向約束', '負面約束', 'avoid', 'negative', 'negative constraints', 'do not', 'prohibited'])
+  const hasLook = Object.keys(project).some((k) => LOOK_LABELS.has(k.trim().toLowerCase().replace(/[（(].*$/, '').trim()))
+  if (clips.length && !hasLook) {
+    const RENDER_RE = /路径追踪|光线追踪|path[- ]?tracing|ray[- ]?tracing|\bPBR\b|超写实|hyper-?real(?:istic)?|电影级\s*CG|cinematic\s+CG|\b\d{2,3}\s*fps\b|升格|胶片颗粒|film grain/gi
+    const kept = text.split(/\r?\n/).filter((l) => {
+      const m = /^\s*([^:：]{1,24})[:：]/.exec(l)
+      if (!m) return true
+      const label = m[1].trim().toLowerCase()
+      return !LOOK_LABELS.has(label) && !AVOID_LABELS.has(label)
+    }).join(' ')
+    const hits = [...new Set((kept.match(RENDER_RE) || []).map((x) => x.trim()))]
+    if (hits.length) add('noRenderLook', 'INFO', 0, msgLang === 'zh' ? '项目信息' : 'Project info', hits.slice(0, 5))
+  }
 }
 
 findings.sort((a, b) => a.line - b.line)
