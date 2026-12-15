@@ -19,6 +19,8 @@
   "maxEpisodeBodyCharsWarn": 6000,
   "clipMaxDurationSec": 15,
   "clipVisualMaxChars": 60,
+  "clipVisualWarnChars": 120,
+  "clipMinShotSec": 4,
   "clipReferenceLimit": 0,
   "clipNativeAudio": true
 }
