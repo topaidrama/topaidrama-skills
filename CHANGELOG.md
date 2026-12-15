@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.2 (2026-12-15)
+
+A comparison of the same 30-second sword-vs-bone-beast scene rewritten with `action-fight-prompt` from the open-source `kangarooking/director-skills` (MIT) against our own template. That skill writes a final video prompt of at most 15 seconds; we write an import file that is compiled, so only the method is borrowed. Most of it we already had (one move per shot, attack / block / counter, concrete consequences, positive-sentence constraints, a result frame). Six things we did not, product side first (the references are re-exported from it):
+
+- **Template "2c B", rule 3 gains two sub-items (zh + en):** *every beat picks up the last beat's result* (read neighbouring fight shots back to back; they hold only if "because (last result), (this action)" fills in) and *when the strength gap is huge the first blow may fail* (sparks, recoil into the arm, a curled edge, one reaction in the same shot, then a change of method).
+- **New rule 15, fight shots must be audible** (all tiers; the high-density tier's single sound clause lands here): half a clause of sound per fight shot, all three layers across the fight (force / material / creature). **Deliberately no "no music" line**: the video model has no background music and the platform's style block already says "no background music"; `tests` pin that the fight section never says it.
+- **New rule 16, person against a giant beast / energy-scale set pieces:** shot sizes opened up one step at a time (the extreme long shot is *not* the clip's last shot, so it does not fight rule 12's result frame), scale in comparable terms, build-up shown by distorted surroundings instead of glow words, aftermath as a list.
+- **Smaller edits:** slow-motion is written with a duration ("about 0.3 seconds, then back to speed", at most once per clip; rule 5 and rule 14); a non-final fight clip leaves a next-round hook inside its result frame (rule 12); crowds get two or three visible differences (rule 8).
+- **`guides/picture-quality` §4.13 (zh + en)** explains all of it and says plainly that the causal-chain check is a human read: no lint can see it. A decimal inside Visual ("0.3 seconds") is not read as a decimal shot second (probed with the bundled validator).
+- **Not done, on purpose:** a vehicle-chase recipe (not a manju genre), a lint for the causal chain (no reliable heuristic), a "no music" line. **Not verified on a real render:** whether the denser sound and causal wording draws better fights still needs a render.
+
 ## 0.8.1 (2026-12-15)
 
 From the same pair of fight scenes as 0.8.0, compared again after the dense-beat tier landed. The second comparison found that the render requirements of the source ("hyper-real cinematic CG, path tracing, PBR, 24fps, slow-motion on the finisher", and the bans on a plastic look / overexposure / dragon-shaped energy) had **no field to live in**: the project info only has an art-style label, so they were dropped and the footage fell back to that style's default 3D look. Product side first (the references are re-exported from it).
